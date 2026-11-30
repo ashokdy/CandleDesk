@@ -1,0 +1,48 @@
+# CandleDesk
+
+CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an interactive, one-minute candlestick chart with a local $10,000 USD practice wallet and an auditable trade history.
+
+## Build and run
+
+- Use Xcode 16 or later with an iOS 17+ simulator or device. Open `CandleDesk.xcodeproj`, select the **CandleDesk** scheme and your destination, then run. On a physical device, select your signing team in Signing & Capabilities.
+- Run `swift test` from the repository root on macOS 14 or later. The tests use fixtures and a temporary local database.
+- A network connection to Binance’s public market-data hosts is required for live quotes. The project has zero third-party dependencies and needs no API keys.
+
+## Walkthrough
+
+1. Launch and confirm that the USD cash balance starts at $10,000 and Bitcoin at 0 BTC. Press and drag on the candlestick chart to inspect a minute.
+2. When the market shows **Live**, open **Buy BTC**, enter `0.01`, and place the paper order. Check the receipt, the BTC and USD balances, and the ledger.
+3. Open **Sell BTC** and sell the position. Compare both fills and their execution prices in **Trade history**.
+4. Disconnect the device or simulator from the network. The last valuation stays visible and order entry locks when the feed disconnects or the quote expires. Restore connectivity to see the chart backfill and live orders unlock.
+5. Force quit and relaunch. Balances and fills survive the restart. The last saved mark is available offline until a fresh market price arrives.
+
+## Architecture
+
+| Component | Responsibility |
+| --- | --- |
+| `TradingEngine` | Pure order execution. Validates the quote and size, computes both wallet changes with `Decimal`, and returns a fill without I/O. |
+| `BinanceFeed` | Read-only REST and WebSocket transport. Decodes wire payloads into candles and quotes behind the `MarketFeed` interface. |
+| `CandleBook` | Merges 60 minutes of history with stream events by candle open time. An overlapping REST response cannot overwrite a streamed candle. |
+| `TradingDesk` | Main-actor state and orchestration. Owns quote freshness, order submission, scene lifecycle, and observable state for SwiftUI. |
+| `SwiftDataTradingStore` | Local account and append-only ledger records. Commits the balances, mark, portfolio value, and fill in a single save. |
+| SwiftUI and Swift Charts | Dashboard, candle inspection, order ticket, receipt, and ledger. |
+
+### What happens when a user places an order
+
+`Order ticket → TradingDesk → TradingEngine → SwiftData → receipt and updated balances`
+
+The desk reads one WebSocket quote inside the tap handler. Quote validation, calculation, and persistence run in the same synchronous main-actor operation, so a later callback cannot change the fill price mid-order. The UI publishes the fill after persistence succeeds. Failed writes roll back the database context, and a second tap on the same completed ticket cannot submit a duplicate fill.
+
+### Market connectivity and valuation
+
+- **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The interface displays USD as requested in the brief. Portfolio equity is `USD cash + BTC × mark`.
+- **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
+- **Recovery.** The receive watchdog closes a silent socket. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
+- **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
+- **Simulation.** Orders accept up to eight BTC decimal places. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
+
+## Verification
+
+The test suite covers exact-price execution, portfolio conservation, changing-price exits, invalid sizes, insufficient balances, quote expiration, candle reconciliation, Binance payload decoding, database restoration, and a rejected order write. The runtime tests compile the same orchestration and persistence sources used by the iOS app.
+
+[Binance public market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only) · [Binance Spot WebSocket streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams)

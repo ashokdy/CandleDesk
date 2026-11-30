@@ -1,0 +1,240 @@
+import SwiftUI
+import TradingCore
+
+enum DeskStyle {
+    static let background = Color(red: 0.045, green: 0.069, blue: 0.096)
+    static let panel = Color(red: 0.084, green: 0.117, blue: 0.151)
+    static let mint = Color(red: 0.40, green: 0.95, blue: 0.76)
+    static let coral = Color(red: 1.0, green: 0.53, blue: 0.51)
+}
+
+extension Decimal {
+    var usdText: String { formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
+    var btcText: String { formatted(.number.precision(.fractionLength(0...8))) }
+}
+
+struct DeskView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    let desk: TradingDesk
+    @State private var selectedSide: Side?
+    @State private var showLedger = false
+    @State private var showReceipt = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                portfolio
+                market
+                if desk.storageWarning {
+                    Label("Local storage is unavailable. The latest valuation may not be saved.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                activity
+            }
+            .padding(20)
+            .frame(maxWidth: 650)
+            .frame(maxWidth: .infinity)
+        }
+        .background(DeskStyle.background.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) { orderActions }
+        .sheet(item: $selectedSide, onDismiss: { showReceipt = desk.latestFill != nil }) { side in
+            OrderTicket(side: side, desk: desk)
+        }
+        .sheet(isPresented: $showLedger) { ledger }
+        .alert("Paper order filled", isPresented: $showReceipt, presenting: desk.latestFill) { _ in
+            Button("Done", role: .cancel) {}
+        } message: { fill in
+            Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.btcText) BTC at \(fill.price.usdText) per BTC.")
+        }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { desk.suspend() } }
+        .task(id: scenePhase) { if scenePhase == .active { await desk.followMarket() } }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(DeskStyle.mint)
+                .accessibilityHidden(true)
+            Text("CandleDesk").font(.title2.bold())
+            Spacer()
+            Text("PAPER TRADING")
+                .font(.caption2.monospaced().weight(.semibold))
+                .foregroundStyle(DeskStyle.mint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(DeskStyle.mint.opacity(0.10), in: Capsule())
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var portfolio: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Portfolio value").font(.subheadline).foregroundStyle(.secondary)
+                Text(desk.equity.usdText)
+                    .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
+                    .monospacedDigit()
+                if !desk.isLive, let mark = desk.mark {
+                    Text("Last marked \(mark.date.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 24) {
+                    balance("USD cash", desk.wallet.usd.usdText)
+                    Spacer(minLength: 0)
+                    balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    balance("USD cash", desk.wallet.usd.usdText)
+                    balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+                }
+            }
+        }
+        .padding(18)
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func balance(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.subheadline.monospaced().weight(.semibold))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var market: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("BTC / USD").font(.headline)
+                    Text((desk.mark?.price ?? desk.candles.last?.close)?.usdText ?? "—")
+                        .font(.title2.monospaced().weight(.medium))
+                }
+                Spacer(minLength: 8)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let live = desk.isLive
+                    Label(live ? "Live" : desk.connection == .connecting ? "Connecting" : "Reconnecting",
+                          systemImage: live ? "circle.fill" : "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(live ? DeskStyle.mint : .secondary)
+                }
+            }
+            if desk.candles.isEmpty {
+                VStack(spacing: 10) {
+                    if !desk.historyUnavailable { ProgressView() }
+                    Text(desk.historyUnavailable ? "Chart history unavailable. Retrying…" : "Loading market history…")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 190)
+            } else {
+                CandleChart(candles: desk.candles)
+                    .frame(height: 190)
+                if desk.historyUnavailable {
+                    Text("Chart history is incomplete. Retrying…")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Text("1 min candles · Binance")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var activity: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Trade history").font(.headline)
+                Spacer()
+                if desk.fills.count > 3 {
+                    Button("View all") { showLedger = true }.foregroundStyle(DeskStyle.mint)
+                }
+            }
+            if desk.fills.isEmpty {
+                Text("Your filled paper orders will appear here.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(desk.fills.suffix(3).reversed())) { fill in
+                FillRow(fill: fill).padding(.vertical, 4)
+            }
+        }
+        .padding(16)
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var ledger: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(desk.fills.reversed())) { fill in FillRow(fill: fill) }
+            }
+            .navigationTitle("Trade history")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showLedger = false }
+                }
+            }
+        }
+    }
+
+    private var orderActions: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let live = desk.isLive
+            VStack(spacing: 8) {
+                if !live {
+                    Text("Orders unlock when a live price arrives.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 12) {
+                    ForEach(Side.allCases, id: \.self) { side in
+                        Button {
+                            desk.orderError = nil
+                            desk.latestFill = nil
+                            selectedSide = side
+                        } label: {
+                            Text(side == .buy ? "Buy BTC" : "Sell BTC")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(side == .buy ? DeskStyle.mint : DeskStyle.coral)
+                        .foregroundStyle(.black)
+                        .disabled(!live)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 650)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+        }
+    }
+}
+
+private struct FillRow: View {
+    let fill: Fill
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(fill.side == .buy ? "Buy" : "Sell",
+                      systemImage: fill.side == .buy ? "arrow.down.left" : "arrow.up.right")
+                    .foregroundStyle(fill.side == .buy ? DeskStyle.mint : DeskStyle.coral)
+                Spacer()
+                Text("\(fill.quantity.btcText) BTC").monospacedDigit()
+            }
+            Text("\(fill.total.usdText) · \(fill.price.usdText) / BTC")
+                .font(.caption.monospaced())
+            Text(fill.date.formatted(date: .abbreviated, time: .shortened))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
