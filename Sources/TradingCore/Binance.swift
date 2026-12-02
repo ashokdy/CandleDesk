@@ -3,16 +3,8 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum MarketError: Error, Equatable {
-    case http(Int), accessDenied, rateLimited(Duration), invalidPayload, timeout, unsupportedFrame
-}
-
-public protocol MarketFeed: Sendable {
-    func history() async throws -> [Candle]
-    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws
-}
-
 public struct BinanceFeed: MarketFeed {
+    public let displayName = "Binance"
     private static let symbol = "BTCUSDT"
     private static let interval = "1m"
     private static let restURL = URL(string: "https://data-api.binance.vision/api/v3/klines?symbol=\(symbol)&interval=\(interval)&limit=\(CandleBook.capacity)")!

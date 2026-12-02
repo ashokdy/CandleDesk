@@ -20,7 +20,7 @@ final class TradingFlowTests: XCTestCase {
         app.toolbars.buttons["Done"].tap()
         app.buttons["Place paper buy"].tap()
 
-        let receipt = app.alerts["Paper order filled"]
+        let receipt = app.navigationBars["Paper order filled"]
         XCTAssertTrue(receipt.waitForExistence(timeout: 5))
         receipt.buttons["Done"].tap()
 

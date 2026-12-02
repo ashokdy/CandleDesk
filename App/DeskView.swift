@@ -17,9 +17,17 @@ struct DeskView: View {
     @Environment(\.scenePhase) private var scenePhase
     let desk: TradingDesk
     @State private var retryID = UUID()
-    @State private var selectedSide: Side?
-    @State private var showLedger = false
-    @State private var showReceipt = false
+    @State private var presentation: Presentation?
+
+    private enum Presentation {
+        case order(Side)
+        case ledger
+        case receipt(Fill)
+    }
+
+    private var isPresenting: Binding<Bool> {
+        Binding(get: { presentation != nil }, set: { if !$0 { presentation = nil } })
+    }
 
     var body: some View {
         ScrollView {
@@ -41,14 +49,17 @@ struct DeskView: View {
         }
         .background(DeskStyle.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { orderActions }
-        .sheet(item: $selectedSide, onDismiss: { showReceipt = desk.latestFill != nil }) { side in
-            OrderTicket(side: side, desk: desk)
-        }
-        .sheet(isPresented: $showLedger) { ledger }
-        .alert("Paper order filled", isPresented: $showReceipt, presenting: desk.latestFill) { _ in
-            Button("Done", role: .cancel) {}
-        } message: { fill in
-            Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.btcText) BTC at \(fill.price.usdText) per BTC.")
+        .sheet(isPresented: isPresenting) {
+            switch presentation {
+            case .order(let side):
+                OrderTicket(side: side, desk: desk) { presentation = .receipt($0) }
+            case .ledger:
+                ledger
+            case .receipt(let fill):
+                receipt(fill)
+            case nil:
+                EmptyView()
+            }
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { desk.suspend() } }
         .task(id: MarketTask(phase: scenePhase, retryID: retryID)) {
@@ -136,11 +147,11 @@ struct DeskView: View {
                         .foregroundStyle(live ? DeskStyle.mint : .secondary)
                 }
             }
-            if let message = desk.connection.message {
+            if let message = desk.connection.message(provider: desk.providerName) {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
             if desk.connection == .accessDenied || desk.historyIssue == .accessDenied {
-                Button("Retry Binance connection") { retryID = UUID() }
+                Button("Retry market data") { retryID = UUID() }
                     .font(.subheadline)
             }
             if desk.candles.isEmpty {
@@ -159,7 +170,7 @@ struct DeskView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Text("1 min candles · Binance")
+            Text("1 min candles · \(desk.providerName)")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16)
@@ -168,7 +179,7 @@ struct DeskView: View {
 
     private var historyStatus: String {
         switch desk.historyIssue {
-        case .accessDenied: "Binance refused access to chart history."
+        case .accessDenied: "\(desk.providerName) refused access to chart history."
         case nil where desk.connection == .accessDenied: "Chart history is unavailable."
         case .rateLimited: "Chart history is waiting for the request cooldown."
         default: "Chart history is incomplete. Retrying…"
@@ -186,7 +197,7 @@ struct DeskView: View {
                 Text("Trade history").font(.headline)
                 Spacer()
                 if desk.fills.count > 3 {
-                    Button("View all") { showLedger = true }.foregroundStyle(DeskStyle.mint)
+                    Button("View all") { presentation = .ledger }.foregroundStyle(DeskStyle.mint)
                 }
             }
             if desk.fills.isEmpty {
@@ -202,16 +213,28 @@ struct DeskView: View {
     }
 
     private var ledger: some View {
+        detailSheet("Trade history") {
+            List(desk.fills.reversed()) { FillRow(fill: $0) }
+        }
+    }
+
+    private func receipt(_ fill: Fill) -> some View {
+        detailSheet("Paper order filled") {
+            List { FillRow(fill: fill) }
+        }
+    }
+
+    private func detailSheet<Content: View>(
+        _ title: LocalizedStringKey, @ViewBuilder content: () -> Content
+    ) -> some View {
         NavigationStack {
-            List {
-                ForEach(desk.fills.reversed()) { fill in FillRow(fill: fill) }
-            }
-            .navigationTitle("Trade history")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showLedger = false }
+            content()
+                .navigationTitle(title)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { presentation = nil }
+                    }
                 }
-            }
         }
     }
 
@@ -227,7 +250,7 @@ struct DeskView: View {
                     ForEach(Side.allCases, id: \.self) { side in
                         Button {
                             desk.prepareOrder()
-                            selectedSide = side
+                            presentation = .order(side)
                         } label: {
                             Text(side == .buy ? "Buy BTC" : "Sell BTC")
                                 .font(.headline)

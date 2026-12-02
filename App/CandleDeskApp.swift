@@ -1,7 +1,5 @@
 import SwiftUI
-#if DEBUG
 import TradingCore
-#endif
 
 @main
 struct CandleDeskApp: App {
@@ -51,7 +49,7 @@ private struct DeskRoot: View {
             return try TradingDesk(store: SwiftDataTradingStore(url: url), feed: UITestMarketFeed())
         }
         #endif
-        return try TradingDesk(store: SwiftDataTradingStore())
+        return try TradingDesk(store: SwiftDataTradingStore(), feed: BinanceFeed())
     }
 }
 

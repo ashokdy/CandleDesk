@@ -1,5 +1,21 @@
 import Foundation
 
+public enum MarketError: Error, Equatable {
+    case http(Int), accessDenied, rateLimited(Duration), invalidPayload, timeout, unsupportedFrame
+}
+
+/// Adapts one market to the app's normalized one-minute candle and quote model.
+public protocol MarketFeed: Sendable {
+    var displayName: String { get }
+    func history() async throws -> [Candle]
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws
+}
+
+public extension MarketFeed {
+    var displayName: String { "Market data" }
+}
+
+
 public struct Candle: Identifiable, Equatable, Sendable {
     static let intervalMilliseconds: Int64 = 60_000
     public static let interval = Double(intervalMilliseconds) / 1_000

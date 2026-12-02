@@ -21,12 +21,12 @@ final class TradingDesk {
             }
         }
 
-        var message: String? {
+        func message(provider: String) -> String? {
             switch self {
-            case .offline: "Binance is unreachable. Reconnecting automatically."
-            case .serviceUnavailable: "Binance market data is temporarily unavailable. Retrying automatically."
-            case .rateLimited: "Binance has limited requests. Reconnecting after the cooldown."
-            case .accessDenied: "Binance refused public market-data access. Trading is paused."
+            case .offline: "\(provider) is unreachable. Reconnecting automatically."
+            case .serviceUnavailable: "\(provider) market data is temporarily unavailable. Retrying automatically."
+            case .rateLimited: "\(provider) has limited requests. Reconnecting after the cooldown."
+            case .accessDenied: "\(provider) refused public market-data access. Trading is paused."
             default: nil
             }
         }
@@ -70,10 +70,11 @@ final class TradingDesk {
         return quote
     }
 
+    var providerName: String { feed.displayName }
     var isLive: Bool { liveQuote != nil }
     var equity: Decimal { mark.map { wallet.value(at: $0.price) } ?? wallet.usd }
 
-    init(store: any TradingStore, feed: any MarketFeed = BinanceFeed(), timing: Timing = Timing()) throws {
+    init(store: any TradingStore, feed: any MarketFeed, timing: Timing = Timing()) throws {
         self.store = store
         self.feed = feed
         self.timing = timing

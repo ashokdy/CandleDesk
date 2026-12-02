@@ -27,6 +27,12 @@ CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an i
 | `SwiftDataTradingStore` | Local account and append-only ledger records. Commits the balances, mark, portfolio value, and fill in a single save. |
 | SwiftUI and Swift Charts | Dashboard, candle inspection, order ticket, receipt, and ledger. |
 
+### Adding a market data provider
+
+Implement `MarketFeed` to normalize the provider's REST history and stream events into one-minute `Candle` values and timestamped `Quote` values. Map access denials and throttling into `MarketError` so the desk can reuse its recovery behavior. Inject the adapter in `CandleDeskApp.makeDesk()`. The provider name, chart, and order screens use that same feed contract.
+
+The wallet currently uses a single BTC practice market with USD-denominated quotes. Supporting additional assets or changing quote currencies requires an instrument identity in the persisted wallet and fills.
+
 ### What happens when a user places an order
 
 `Order ticket → TradingDesk → TradingEngine → SwiftData → receipt and updated balances`
