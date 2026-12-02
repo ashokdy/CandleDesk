@@ -67,7 +67,7 @@ struct CandleChart: View {
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
                     AxisGridLine().foregroundStyle(.white.opacity(0.10))
-                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.number.notation(.compactName))
+                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: "USD").precision(.fractionLength(0...2)))
                 }
             }
             .accessibilityLabel("Bitcoin candlestick chart")
