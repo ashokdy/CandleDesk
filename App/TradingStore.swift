@@ -91,14 +91,21 @@ final class SwiftDataTradingStore: TradingStore {
         let fills = try rows.map { try $0.domainValue() }
         sequence = rows.last?.sequence ?? 0
 
-        let mark: PortfolioMark?
-        if let price = account.markPrice, let date = account.markDate {
-            mark = PortfolioMark(price: price, date: date)
-        } else {
-            mark = nil
+        let wallet = Wallet(usd: account.usd, btc: account.btc)
+        guard !wallet.usd.isNaN, !wallet.btc.isNaN, wallet.usd >= 0, wallet.btc >= 0 else {
+            throw StoreError.invalidRecord
         }
 
-        return (Wallet(usd: account.usd, btc: account.btc), mark, fills)
+        let mark: PortfolioMark?
+        switch (account.markPrice, account.markDate) {
+        case let (price?, date?) where !price.isNaN && price > 0:
+            mark = PortfolioMark(price: price, date: date)
+        case (nil, nil) where wallet.btc == 0:
+            mark = nil
+        default:
+            throw StoreError.invalidRecord
+        }
+        return (wallet, mark, fills)
     }
 
     func save(wallet: Wallet, mark: PortfolioMark, fill: Fill?) throws {

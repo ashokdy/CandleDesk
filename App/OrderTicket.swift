@@ -9,15 +9,7 @@ struct OrderTicket: View {
     let desk: TradingDesk
     @State private var input = ""
 
-    private var quantity: Decimal? {
-        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let separator = locale.decimalSeparator ?? "."
-        let pieces = text.components(separatedBy: separator)
-        guard pieces.count <= 2,
-              pieces.last?.count ?? 0 <= (pieces.count == 2 ? 8 : 24),
-              pieces.allSatisfy({ $0.allSatisfy { $0.wholeNumberValue != nil } }) else { return nil }
-        return Decimal(string: text, locale: locale)
-    }
+    private var quantity: Decimal? { BitcoinQuantity.parse(input, locale: locale) }
 
     var body: some View {
         NavigationStack {
@@ -37,7 +29,7 @@ struct OrderTicket: View {
                 }
                 Section {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        let quote = desk.isLive ? desk.quote : nil
+                        let quote = desk.liveQuote
                         LabeledContent("Live price", value: quote?.price.usdText ?? "Unavailable")
                         LabeledContent("Estimated total", value: quote.flatMap { tick in
                             quantity.map { ($0 * tick.price).usdText }
@@ -78,13 +70,10 @@ struct OrderTicket: View {
     }
 
     private func setMaximum() {
-        if side == .sell {
-            input = desk.wallet.btc.formatted(.number.grouping(.never).precision(.fractionLength(0...8)).locale(locale))
-        } else if desk.isLive, let quote = desk.quote {
-            let step = Decimal(sign: .plus, exponent: -8, significand: 1)
-            var maximum = TradingEngine.roundedQuantity(desk.wallet.usd / quote.price)
-            if maximum * quote.price > desk.wallet.usd { maximum -= step }
-            input = maximum.formatted(.number.grouping(.never).precision(.fractionLength(0...8)).locale(locale))
+        guard let maximum = BitcoinQuantity.maximum(for: side, wallet: desk.wallet, quote: desk.liveQuote) else {
+            return
         }
+        input = maximum.formatted(.number.grouping(.never)
+            .precision(.fractionLength(0...BitcoinQuantity.scale)).locale(locale))
     }
 }

@@ -113,3 +113,57 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     """.utf8)
     #expect(throws: MarketError.invalidPayload) { try BinanceFeed.decodeHistory(invalid) }
 }
+
+@Test func backfillRepairsAClosedCandleWithoutOverwritingTheCurrentLiveCandle() throws {
+    var book = CandleBook()
+    let currentID = candleID + 60_000
+    let incomplete = try quote(price: 50_000)
+    let closed = try quote(price: 50_100).candle
+    let currentLive = try Candle(id: currentID, open: 50_200, high: 50_300, low: 50_200, close: 50_300)
+    let currentREST = try Candle(id: currentID, open: 50_200, high: 50_200, low: 50_200, close: 50_200)
+
+    book.accept(incomplete)
+    book.accept(Quote(candle: currentLive, eventTime: currentID + 2, received: .now))
+    book.replaceHistory([closed, currentREST])
+    book.accept(try quote(price: 50_001, eventOffset: 2))
+    #expect(book.candles == [closed, currentLive])
+}
+
+@Test func localizedInputRejectsTrailingJunkAndExcessPrecision() {
+    let german = Locale(identifier: "de_DE")
+    let arabic = Locale(identifier: "ar_EG")
+    #expect(BitcoinQuantity.parse(" 0,12345678 ", locale: german) == Decimal(string: "0.12345678"))
+    #expect(BitcoinQuantity.parse("٠٫٢٥", locale: arabic) == Decimal(string: "0.25"))
+    #expect(BitcoinQuantity.parse("0,123456789", locale: german) == nil)
+    #expect(BitcoinQuantity.parse("123 BTC", locale: german) == nil)
+    #expect(BitcoinQuantity.parse("¹", locale: german) == nil)
+}
+
+@Test func maximumBuyCanBeExecutedWithoutOverdrawing() throws {
+    let time = ContinuousClock.now
+    let tick = try quote(price: 52_137, received: time)
+    let wallet = Wallet()
+    let amount = try #require(BitcoinQuantity.maximum(for: .buy, wallet: wallet, quote: tick))
+    let order = try TradingEngine.execute(.buy, quantity: amount, wallet: wallet, quote: tick,
+                                          now: time, date: .now, id: UUID())
+    #expect(order.wallet.usd >= 0)
+    #expect(order.wallet.usd < tick.price * Decimal(string: "0.00000001")!)
+}
+
+@Test func decoderRejectsPricesWithNonNumericSuffixes() {
+    let invalid = Data("""
+    [[1680000000000,"50000oops","52110.00","49990.00","52100.05"]]
+    """.utf8)
+    #expect(throws: MarketError.invalidPayload) { try BinanceFeed.decodeHistory(invalid) }
+}
+
+@Test func candleWindowEvictsOldPricesAfterALongNetworkGap() throws {
+    var book = CandleBook()
+    let old = try quote()
+    book.accept(old)
+    let newID = candleID + 60_000 * 75
+    let current = try Candle(id: newID, open: 55_000, high: 55_000, low: 55_000, close: 55_000)
+    book.accept(Quote(candle: current, eventTime: newID + 1, received: .now))
+    book.accept(old)
+    #expect(book.candles == [current])
+}

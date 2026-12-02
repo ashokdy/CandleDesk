@@ -7,13 +7,11 @@ struct CandleChart: View {
     @State private var selection: Date?
 
     private var selected: Candle? {
-        guard let selection, let first = candles.first, let last = candles.last,
-              selection >= first.date.addingTimeInterval(-30),
-              selection <= last.date.addingTimeInterval(30) else { return nil }
+        guard let selection else { return nil }
         let nearest = candles.min {
             abs($0.date.timeIntervalSince(selection)) < abs($1.date.timeIntervalSince(selection))
         }
-        return nearest.flatMap { abs($0.date.timeIntervalSince(selection)) <= 30 ? $0 : nil }
+        return nearest.flatMap { abs($0.date.timeIntervalSince(selection)) <= Candle.interval / 2 ? $0 : nil }
     }
 
     private var priceDomain: ClosedRange<Double> {
@@ -25,7 +23,9 @@ struct CandleChart: View {
 
     private var timeDomain: ClosedRange<Date> {
         let last = candles.last?.date ?? .now
-        return last.addingTimeInterval(-59.5 * 60)...last.addingTimeInterval(30)
+        let halfInterval = Candle.interval / 2
+        let start = last.addingTimeInterval(halfInterval - Candle.interval * Double(CandleBook.capacity))
+        return start...last.addingTimeInterval(halfInterval)
     }
 
     var body: some View {

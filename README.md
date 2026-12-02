@@ -22,7 +22,7 @@ CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an i
 | --- | --- |
 | `TradingEngine` | Pure order execution. Validates the quote and size, computes both wallet changes with `Decimal`, and returns a fill without I/O. |
 | `BinanceFeed` | Read-only REST and WebSocket transport. Decodes wire payloads into candles and quotes behind the `MarketFeed` interface. |
-| `CandleBook` | Merges 60 minutes of history with stream events by candle open time. An overlapping REST response cannot overwrite a streamed candle. |
+| `CandleBook` | Merges 60 minutes of history with stream events by candle open time. REST backfill repairs closed candles. A streamed update for the open candle takes precedence over overlapping REST history. |
 | `TradingDesk` | Main-actor state and orchestration. Owns quote freshness, order submission, scene lifecycle, and observable state for SwiftUI. |
 | `SwiftDataTradingStore` | Local account and append-only ledger records. Commits the balances, mark, portfolio value, and fill in a single save. |
 | SwiftUI and Swift Charts | Dashboard, candle inspection, order ticket, receipt, and ledger. |
@@ -37,12 +37,14 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 
 - **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The interface displays USD as requested in the brief. Portfolio equity is `USD cash + BTC × mark`.
 - **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
-- **Recovery.** The receive watchdog closes a silent socket. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
+- **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate frames keep arriving. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
 - **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
 - **Simulation.** Orders accept up to eight BTC decimal places. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
 
 ## Verification
 
-The test suite covers exact-price execution, portfolio conservation, changing-price exits, invalid sizes, insufficient balances, quote expiration, candle reconciliation, Binance payload decoding, database restoration, and a rejected order write. The runtime tests compile the same orchestration and persistence sources used by the iOS app.
+The test suite covers exact-price execution, balance conservation, changing-price exits, localized BTC input, maximum buy size, insufficient balances, quote expiration, app suspension, candle reconciliation, strict Binance decoding, database restoration, and a rejected order write. The runtime tests compile the same orchestration and persistence sources used by the iOS app.
+
+Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. For distribution, select the Apple signing team and archive the Release scheme.
 
 [Binance public market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only) · [Binance Spot WebSocket streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams)

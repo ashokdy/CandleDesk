@@ -10,7 +10,7 @@ enum DeskStyle {
 
 extension Decimal {
     var usdText: String { formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
-    var btcText: String { formatted(.number.precision(.fractionLength(0...8))) }
+    var btcText: String { formatted(.number.precision(.fractionLength(0...BitcoinQuantity.scale))) }
 }
 
 struct DeskView: View {
@@ -87,19 +87,22 @@ struct DeskView: View {
             Divider()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 24) {
-                    balance("USD cash", desk.wallet.usd.usdText)
+                    cashBalance
                     Spacer(minLength: 0)
-                    balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+                    bitcoinBalance
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    balance("USD cash", desk.wallet.usd.usdText)
-                    balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+                    cashBalance
+                    bitcoinBalance
                 }
             }
         }
         .padding(18)
         .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
     }
+
+    private var cashBalance: some View { balance("USD cash", desk.wallet.usd.usdText) }
+    private var bitcoinBalance: some View { balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC") }
 
     private func balance(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -172,7 +175,7 @@ struct DeskView: View {
     private var ledger: some View {
         NavigationStack {
             List {
-                ForEach(Array(desk.fills.reversed())) { fill in FillRow(fill: fill) }
+                ForEach(desk.fills.reversed()) { fill in FillRow(fill: fill) }
             }
             .navigationTitle("Trade history")
             .toolbar {
@@ -194,8 +197,7 @@ struct DeskView: View {
                 HStack(spacing: 12) {
                     ForEach(Side.allCases, id: \.self) { side in
                         Button {
-                            desk.orderError = nil
-                            desk.latestFill = nil
+                            desk.prepareOrder()
                             selectedSide = side
                         } label: {
                             Text(side == .buy ? "Buy BTC" : "Sell BTC")

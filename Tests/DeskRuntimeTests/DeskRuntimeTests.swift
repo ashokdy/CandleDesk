@@ -91,3 +91,22 @@ private final class FailingOrderStore: TradingStore {
         if rejectOrder { throw WriteError.rejected }
     }
 }
+
+@MainActor
+@Test func suspensionDisqualifiesThePreviouslyLiveQuote() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let store = FailingOrderStore()
+    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle))
+    let session = Task { await desk.followMarket() }
+    defer { session.cancel() }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while !desk.isLive, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(desk.isLive)
+
+    desk.suspend()
+    desk.execute(.buy, quantity: Decimal(string: "0.1"))
+    #expect(desk.liveQuote == nil)
+    #expect(desk.mark?.price == candle.close)
+    #expect(desk.orderError == TradingError.staleQuote.localizedDescription)
+    #expect(store.submittedFill == nil)
+}

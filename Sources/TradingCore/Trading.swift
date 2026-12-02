@@ -1,6 +1,8 @@
 import Foundation
 
 public struct Candle: Identifiable, Equatable, Sendable {
+    static let intervalMilliseconds: Int64 = 60_000
+    public static let interval = Double(intervalMilliseconds) / 1_000
     public let id: Int64
     public let open: Decimal
     public let high: Decimal
@@ -10,7 +12,7 @@ public struct Candle: Identifiable, Equatable, Sendable {
     public var date: Date { Date(timeIntervalSince1970: Double(id) / 1_000) }
 
     public init(id: Int64, open: Decimal, high: Decimal, low: Decimal, close: Decimal) throws {
-        guard id > 0, id.isMultiple(of: 60_000),
+        guard id > 0, id.isMultiple(of: Self.intervalMilliseconds),
               [open, high, low, close].allSatisfy({ !$0.isNaN && $0 > 0 }),
               high >= max(open, close), low <= min(open, close) else { throw MarketError.invalidPayload }
         self.id = id
@@ -44,32 +46,54 @@ public struct Quote: Equatable, Sendable {
 
 public struct CandleBook: Sendable {
     public static let capacity = 60
-    private var history: [Int64: Candle] = [:]
-    private var stream: [Int64: Quote] = [:]
+    private var newestHistoryID: Int64 = 0
+    private var streamedEventTimes: [Int64: Int64] = [:]
+    public private(set) var candles: [Candle] = []
 
     public init() {}
 
-    public var candles: [Candle] {
-        let merged = history.merging(stream.mapValues(\.candle)) { _, live in live }
-        return merged.values.sorted { $0.id < $1.id }
-    }
-
-    public mutating func replaceHistory(_ candles: [Candle]) {
-        history = [:]
-        for candle in candles { history[candle.id] = candle }
-        trim()
+    public mutating func replaceHistory(_ history: [Candle]) {
+        guard let newest = history.map(\.id).max(), newest >= newestHistoryID else { return }
+        newestHistoryID = newest
+        var merged = Dictionary(uniqueKeysWithValues: candles.map { ($0.id, $0) })
+        for candle in history {
+            if candle.id < newest || streamedEventTimes[candle.id] == nil {
+                merged[candle.id] = candle
+            }
+        }
+        candles = merged.values.sorted { $0.id < $1.id }
+        discardExpiredCandles()
     }
 
     public mutating func accept(_ quote: Quote) {
-        if let previous = stream[quote.candle.id], previous.eventTime >= quote.eventTime { return }
-        stream[quote.candle.id] = quote
-        trim()
+        let candle = quote.candle
+        guard candle.id >= newestHistoryID,
+              quote.eventTime > streamedEventTimes[candle.id, default: 0] else { return }
+        if let last = candles.last, candle.id < Self.windowStart(endingAt: last.id) { return }
+        streamedEventTimes[candle.id] = quote.eventTime
+        if let index = candles.firstIndex(where: { $0.id >= candle.id }) {
+            if candles[index].id == candle.id {
+                candles[index] = candle
+                return
+            }
+            candles.insert(candle, at: index)
+        } else {
+            candles.append(candle)
+        }
+        discardExpiredCandles()
     }
 
-    private mutating func trim() {
-        let keep = Set(Set(history.keys).union(stream.keys).sorted().suffix(Self.capacity))
-        history = history.filter { keep.contains($0.key) }
-        stream = stream.filter { keep.contains($0.key) }
+    private mutating func discardExpiredCandles() {
+        guard let last = candles.last else { return }
+        let cutoff = Self.windowStart(endingAt: last.id)
+        let expired = candles.prefix { $0.id < cutoff }
+        guard !expired.isEmpty else { return }
+        for candle in expired { streamedEventTimes.removeValue(forKey: candle.id) }
+        candles.removeFirst(expired.count)
+    }
+
+    private static func windowStart(endingAt id: Int64) -> Int64 {
+        id - Int64(capacity - 1) * Candle.intervalMilliseconds
     }
 }
 
@@ -124,13 +148,46 @@ public enum TradingError: LocalizedError, Equatable {
     }
 }
 
+public enum BitcoinQuantity {
+    public static let scale = 8
+    private static let step = Decimal(sign: .plus, exponent: -scale, significand: 1)
+
+    public static func parse(_ input: String, locale: Locale) -> Decimal? {
+        let separator = locale.decimalSeparator ?? "."
+        let parts = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: separator)
+        guard parts.count <= 2, parts[0].count <= 24,
+              parts.count == 1 || parts[1].count <= scale else { return nil }
+
+        let digits = parts.joined()
+        guard !digits.isEmpty,
+              digits.unicodeScalars.allSatisfy({ $0.properties.numericType == .decimal }) else { return nil }
+        let normalized = parts.map { $0.compactMap(\.wholeNumberValue).map(String.init).joined() }
+        return Decimal(string: normalized.joined(separator: "."), locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    public static func maximum(for side: Side, wallet: Wallet, quote: Quote?) -> Decimal? {
+        if side == .sell { return wallet.btc }
+        guard let quote else { return nil }
+        let amount = roundedDown(wallet.usd / quote.price)
+        return amount * quote.price > wallet.usd ? amount - step : amount
+    }
+
+    static func roundedDown(_ quantity: Decimal) -> Decimal {
+        var input = quantity
+        var result = Decimal()
+        NSDecimalRound(&result, &input, scale, .down)
+        return result
+    }
+}
+
 public enum TradingEngine {
     public static func execute(
         _ side: Side, quantity: Decimal, wallet: Wallet, quote: Quote?,
         now: ContinuousClock.Instant, date: Date, id: UUID
     ) throws -> (wallet: Wallet, fill: Fill) {
         guard let quote, quote.isFresh(at: now) else { throw TradingError.staleQuote }
-        guard !quantity.isNaN, quantity > 0, quantity == roundedQuantity(quantity) else {
+        guard !quantity.isNaN, quantity > 0, quantity == BitcoinQuantity.roundedDown(quantity) else {
             throw TradingError.invalidQuantity
         }
         if side == .sell, quantity > wallet.btc { throw TradingError.insufficientBTC }
@@ -145,10 +202,4 @@ public enum TradingEngine {
                            total: total, date: date, quoteDate: quote.feedDate))
     }
 
-    public static func roundedQuantity(_ quantity: Decimal) -> Decimal {
-        var input = quantity
-        var result = Decimal()
-        NSDecimalRound(&result, &input, 8, .down)
-        return result
-    }
 }
