@@ -29,9 +29,17 @@ CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an i
 
 ### Adding a market data provider
 
-Implement `MarketFeed` to normalize the provider's REST history and stream events into one-minute `Candle` values and timestamped `Quote` values. Map access denials and throttling into `MarketError` so the desk can reuse its recovery behavior. Inject the adapter in `CandleDeskApp.makeDesk()`. The provider name, chart, and order screens use that same feed contract.
+Implement [`MarketFeed`](Sources/TradingCore/Trading.swift) in a new adapter for the same BTC/USD practice market.
 
-The wallet currently uses a single BTC practice market with USD-denominated quotes. Supporting additional assets or changing quote currencies requires an instrument identity in the persisted wallet and fills.
+- `history()` converts REST data into one-minute `Candle` values. Use each candle’s opening Unix timestamp in milliseconds as its ID and preserve OHLC prices as `Decimal`.
+- `stream(onQuote:)` delivers each live candle as a `Quote` with the exchange event timestamp and local monotonic receipt time. Close the connection on cancellation and map rate limits and access denials to `MarketError`.
+- Inject the adapter in [`CandleDeskApp.makeDesk()`](App/CandleDeskApp.swift). The existing debug `UITestMarketFeed` in that file shows the same injection point with an isolated wallet.
+
+```swift
+return try TradingDesk(store: SwiftDataTradingStore(), feed: OtherBTCFeed())
+```
+
+`OtherBTCFeed` is the new adapter. Adding another tradable pair also requires explicit asset identities in quotes, wallet balances, and fills.
 
 ### What happens when a user places an order
 
