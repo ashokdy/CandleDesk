@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import TradingCore
+#endif
 
 @main
 struct CandleDeskApp: App {
@@ -33,10 +36,41 @@ private struct DeskRoot: View {
 
     private func openWallet() {
         do {
-            desk = try TradingDesk(store: SwiftDataTradingStore())
+            desk = try makeDesk()
             failed = false
         } catch {
             failed = true
         }
     }
+
+    private func makeDesk() throws -> TradingDesk {
+        #if DEBUG
+        if let value = ProcessInfo.processInfo.environment["CANDLEDESK_UI_TEST_WALLET"],
+           let id = UUID(uuidString: value) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.uuidString).store")
+            return try TradingDesk(store: SwiftDataTradingStore(url: url), feed: UITestMarketFeed())
+        }
+        #endif
+        return try TradingDesk(store: SwiftDataTradingStore())
+    }
 }
+
+#if DEBUG
+private struct UITestMarketFeed: MarketFeed {
+    func history() async throws -> [Candle] { [try candle(at: .now)] }
+
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
+        while !Task.isCancelled {
+            let date = Date.now
+            let eventTime = Int64(date.timeIntervalSince1970 * 1_000)
+            await onQuote(Quote(candle: try candle(at: date), eventTime: eventTime, received: .now))
+            try await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    private func candle(at date: Date) throws -> Candle {
+        let minute = Int64(date.timeIntervalSince1970 / Candle.interval)
+        return try Candle(id: minute * 60_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    }
+}
+#endif

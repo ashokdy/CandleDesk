@@ -167,3 +167,43 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     book.accept(old)
     #expect(book.candles == [current])
 }
+
+@Test func responseErrorsDistinguishAccessThrottlingAndServiceOutages() throws {
+    let url = try #require(URL(string: "https://data-api.binance.vision"))
+    let now = Date(timeIntervalSince1970: 0)
+    func response(_ status: Int, _ retryAfter: String? = nil) throws -> HTTPURLResponse {
+        try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                    headerFields: retryAfter.map { ["Retry-After": $0] }))
+    }
+    #expect(BinanceFeed.responseError(try response(401)) == .accessDenied)
+    #expect(BinanceFeed.responseError(try response(451)) == .accessDenied)
+    #expect(BinanceFeed.responseError(try response(400), body: Data("{\"code\":-2015}".utf8)) == .accessDenied)
+    #expect(BinanceFeed.responseError(try response(429, "123")) == .rateLimited(.seconds(123)))
+    #expect(BinanceFeed.responseError(try response(418, "Thu, 01 Jan 1970 00:02:00 GMT"), now: now) == .rateLimited(.seconds(120)))
+    #expect(BinanceFeed.responseError(try response(429, "invalid")) == .rateLimited(.seconds(60)))
+    #expect(BinanceFeed.responseError(try response(503)) == .http(503))
+    #expect(BinanceFeed.responseError(try response(101)) == nil)
+}
+
+@Test func silentSocketDeadlineIsNotExtendedByDuplicateDelayedOrFutureQuotes() throws {
+    let start = ContinuousClock.now
+    let tick = try quote(received: start.advanced(by: .seconds(1)))
+    var watchdog = QuoteWatchdog(startedAt: start)
+    let firstAccepted = watchdog.accept(tick, wallTime: tick.feedDate)
+    #expect(firstAccepted)
+    let deadline = watchdog.deadline
+
+    let duplicate = try quote(received: start.advanced(by: .seconds(5)))
+    let duplicateAccepted = watchdog.accept(duplicate, wallTime: tick.feedDate)
+    #expect(!duplicateAccepted)
+    let newer = try quote(eventOffset: 2, received: start.advanced(by: .seconds(5)))
+    let delayedAccepted = watchdog.accept(newer, wallTime: newer.feedDate.addingTimeInterval(11))
+    #expect(!delayedAccepted)
+    let futureAccepted = watchdog.accept(newer, wallTime: newer.feedDate.addingTimeInterval(-6))
+    #expect(!futureAccepted)
+    #expect(watchdog.deadline == deadline)
+
+    let late = try quote(eventOffset: 3, received: deadline)
+    let lateAccepted = watchdog.accept(late, wallTime: late.feedDate)
+    #expect(!lateAccepted)
+}

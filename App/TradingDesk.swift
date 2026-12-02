@@ -1,20 +1,53 @@
 import Foundation
 import Observation
+import OSLog
 import TradingCore
 
 @MainActor
 @Observable
 final class TradingDesk {
     enum Connection {
-        case connecting, live, reconnecting
+        case connecting, live, reconnecting, offline, serviceUnavailable, rateLimited, accessDenied
+
+        var title: String {
+            switch self {
+            case .connecting: "Connecting"
+            case .live: "Live"
+            case .reconnecting: "Reconnecting"
+            case .offline: "Offline"
+            case .serviceUnavailable: "Service unavailable"
+            case .rateLimited: "Rate limited"
+            case .accessDenied: "Access restricted"
+            }
+        }
+
+        var message: String? {
+            switch self {
+            case .offline: "Binance is unreachable. Reconnecting automatically."
+            case .serviceUnavailable: "Binance market data is temporarily unavailable. Retrying automatically."
+            case .rateLimited: "Binance has limited requests. Reconnecting after the cooldown."
+            case .accessDenied: "Binance refused public market-data access. Trading is paused."
+            default: nil
+            }
+        }
     }
+
+    struct Timing: Sendable {
+        var now: @Sendable () -> Date = { .now }
+        var instant: @Sendable () -> ContinuousClock.Instant = { .now }
+        var jitter: @Sendable () -> Double = { .random(in: 0...0.5) }
+        var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    }
+
+    private static let logger = Logger(subsystem: "com.byvyomi.CandleDesk", category: "TradingDesk")
 
     private(set) var connection = Connection.connecting
     private(set) var candles: [Candle] = []
     private(set) var wallet: Wallet
     private(set) var fills: [Fill]
     private(set) var mark: PortfolioMark?
-    private(set) var historyUnavailable = false
+    private(set) var historyIssue: Connection?
+    var historyUnavailable: Bool { historyIssue != nil }
     private(set) var storageWarning = false
     private var quote: Quote?
     private(set) var orderError: String?
@@ -22,22 +55,28 @@ final class TradingDesk {
 
     private let store: any TradingStore
     private let feed: any MarketFeed
+    private let timing: Timing
     private var candleBook = CandleBook()
     private var persistedMarkDate: Date?
     private var lastCheckpoint: ContinuousClock.Instant?
     private var marketSession = 0
+    private var streamAttempt = 0
+    private var streamRetryAt: ContinuousClock.Instant?
+    private var historyRetryAt: ContinuousClock.Instant?
 
     var liveQuote: Quote? {
-        guard let quote, quote.isFresh(at: .now) else { return nil }
+        guard let quote, quote.isFresh(at: timing.instant()),
+              quote.hasRecentExchangeTime(at: timing.now()) else { return nil }
         return quote
     }
 
     var isLive: Bool { liveQuote != nil }
     var equity: Decimal { mark.map { wallet.value(at: $0.price) } ?? wallet.usd }
 
-    init(store: any TradingStore, feed: any MarketFeed = BinanceFeed()) throws {
+    init(store: any TradingStore, feed: any MarketFeed = BinanceFeed(), timing: Timing = Timing()) throws {
         self.store = store
         self.feed = feed
+        self.timing = timing
         (wallet, mark, fills) = try store.load()
         persistedMarkDate = mark?.date
     }
@@ -46,43 +85,92 @@ final class TradingDesk {
         guard !Task.isCancelled else { return }
         marketSession += 1
         let session = marketSession
-        defer { if session == marketSession { disconnect() } }
+        disconnect(as: .connecting)
+        defer {
+            if session == marketSession, connection == .live { disconnect(as: .reconnecting) }
+        }
+
+        let refresh = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        defer { refresh.continuation.finish() }
+        async let _: Void = watchHistory(refresh.stream, session: session)
 
         var failures = 0
         while isCurrent(session) {
-            let receivedQuote = await connect(session: session)
-            guard isCurrent(session) else { return }
+            if let retryAt = streamRetryAt {
+                let delay = timing.instant().duration(to: retryAt)
+                if delay > .zero {
+                    connection = .rateLimited
+                    do { try await timing.sleep(delay) }
+                    catch { return }
+                    guard isCurrent(session) else { return }
+                }
+                streamRetryAt = nil
+            }
+
+            refresh.continuation.yield()
+            let (receivedQuote, error) = await connect(session: session)
+            guard isCurrent(session), let error else { return }
+            let issue = Self.connectionIssue(for: error)
+            Self.logger.notice("Market stream interrupted: \(issue.title, privacy: .public); \(String(describing: error), privacy: .private)")
+            if issue == .accessDenied { return }
+
             failures = receivedQuote ? 0 : min(failures + 1, 5)
-            let delay = Double(1 << failures) + Double.random(in: 0...0.5)
-            do { try await Task.sleep(for: .seconds(delay)) }
+            if case MarketError.rateLimited(let delay) = error {
+                streamRetryAt = timing.instant().advanced(by: delay)
+                continue
+            }
+            do { try await timing.sleep(.seconds(Double(1 << failures) + timing.jitter())) }
             catch { return }
         }
     }
 
-    private func connect(session: Int) async -> Bool {
-        async let _: Void = loadHistory(session: session)
+    private func connect(session: Int) async -> (Bool, (any Error)?) {
+        streamAttempt += 1
+        let attempt = streamAttempt
+        let error: any Error
         do {
             try await feed.stream { [weak self] tick in
-                await self?.receive(tick, session: session)
+                await self?.receive(tick, session: session, attempt: attempt)
             }
-        } catch {
-            // A lost socket enters the same recovery path as a clean close.
+            error = MarketError.timeout
+        } catch let failure {
+            error = failure
         }
-        guard session == marketSession else { return false }
+        guard session == marketSession else { return (false, nil) }
+        streamAttempt += 1
         let receivedQuote = quote != nil
-        disconnect()
-        return receivedQuote
+        disconnect(as: Self.connectionIssue(for: error))
+        return (receivedQuote, error)
     }
 
     func suspend() {
         marketSession += 1
-        disconnect()
+        disconnect(as: .reconnecting)
     }
 
-    private func disconnect() {
+    private func disconnect(as status: Connection) {
         if quote != nil { checkpoint() }
-        connection = .reconnecting
+        connection = status
         quote = nil
+    }
+
+    private static func connectionIssue(for error: any Error) -> Connection {
+        if case MarketError.accessDenied = error { return .accessDenied }
+        if case MarketError.rateLimited = error { return .rateLimited }
+        if case MarketError.http(let status) = error, status == 404 || (500...599).contains(status) {
+            return .serviceUnavailable
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .userAuthenticationRequired, .userCancelledAuthentication:
+                return .accessDenied
+            case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
+                 .cannotConnectToHost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed:
+                return .offline
+            default: break
+            }
+        }
+        return .reconnecting
     }
 
     private func isCurrent(_ session: Int) -> Bool {
@@ -98,14 +186,15 @@ final class TradingDesk {
         guard latestFill == nil else { return }
         do {
             let result = try TradingEngine.execute(
-                side, quantity: quantity ?? 0, wallet: wallet, quote: quote,
-                now: .now, date: .now, id: UUID()
+                side, quantity: quantity ?? 0, wallet: wallet, quote: liveQuote,
+                now: timing.instant(), date: timing.now(), id: UUID()
             )
             guard let mark else { throw TradingError.staleQuote }
             do {
                 try store.save(wallet: result.wallet, mark: mark, fill: result.fill)
             } catch {
                 storageWarning = true
+                Self.logger.error("Order save failed: \(String(describing: error), privacy: .private)")
                 orderError = "The order could not be saved. Your balances are unchanged."
                 return
             }
@@ -119,54 +208,80 @@ final class TradingDesk {
         }
     }
 
+    private func watchHistory(_ refreshes: AsyncStream<Void>, session: Int) async {
+        for await _ in refreshes {
+            guard isCurrent(session) else { return }
+            await loadHistory(session: session)
+            if historyIssue == .accessDenied { return }
+        }
+    }
+
     private func loadHistory(session: Int) async {
         var failures = 0
         while isCurrent(session) {
+            if let retryAt = historyRetryAt {
+                let delay = timing.instant().duration(to: retryAt)
+                if delay > .zero {
+                    do { try await timing.sleep(delay) }
+                    catch { return }
+                    guard isCurrent(session) else { return }
+                }
+                historyRetryAt = nil
+            }
             do {
                 let history = try await feed.history()
                 guard isCurrent(session) else { return }
                 guard !history.isEmpty else { throw MarketError.invalidPayload }
                 candleBook.replaceHistory(history)
                 candles = candleBook.candles
-                historyUnavailable = false
+                historyIssue = nil
                 return
             } catch {
                 guard isCurrent(session) else { return }
-                historyUnavailable = true
+                let issue = Self.connectionIssue(for: error)
+                historyIssue = issue
+                Self.logger.notice("Market history unavailable: \(issue.title, privacy: .public); \(String(describing: error), privacy: .private)")
+                if issue == .accessDenied { return }
                 failures = min(failures + 1, 5)
-                do { try await Task.sleep(for: .seconds(1 << failures)) }
+                if case MarketError.rateLimited(let delay) = error {
+                    historyRetryAt = timing.instant().advanced(by: delay)
+                    continue
+                }
+                do { try await timing.sleep(.seconds(Double(1 << failures) + timing.jitter())) }
                 catch { return }
             }
         }
     }
 
-    private func receive(_ tick: Quote, session: Int) {
-        guard isCurrent(session),
+    private func receive(_ tick: Quote, session: Int, attempt: Int) {
+        guard isCurrent(session), attempt == streamAttempt,
+              tick.isFresh(at: timing.instant()), tick.hasRecentExchangeTime(at: timing.now()),
               mark.map({ tick.feedDate > $0.date }) ?? true else { return }
         quote = tick
         mark = PortfolioMark(price: tick.price, date: tick.feedDate)
         connection = .live
         candleBook.accept(tick)
         candles = candleBook.candles
-        if lastCheckpoint.map({ $0.duration(to: .now) >= .seconds(10) }) ?? true {
+        if lastCheckpoint.map({ $0.duration(to: timing.instant()) >= .seconds(10) }) ?? true {
             checkpoint()
         }
     }
 
     private func checkpoint() {
         guard let mark, mark.date != persistedMarkDate else { return }
-        lastCheckpoint = .now
+        lastCheckpoint = timing.instant()
         do {
             try store.save(wallet: wallet, mark: mark, fill: nil)
             recordSavedMark(mark)
         } catch {
             storageWarning = true
+            Self.logger.error("Portfolio checkpoint failed: \(String(describing: error), privacy: .private)")
         }
     }
 
     private func recordSavedMark(_ mark: PortfolioMark) {
         persistedMarkDate = mark.date
-        lastCheckpoint = .now
+        lastCheckpoint = timing.instant()
         storageWarning = false
     }
 }

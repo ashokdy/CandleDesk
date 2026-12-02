@@ -16,6 +16,7 @@ extension Decimal {
 struct DeskView: View {
     @Environment(\.scenePhase) private var scenePhase
     let desk: TradingDesk
+    @State private var retryID = UUID()
     @State private var selectedSide: Side?
     @State private var showLedger = false
     @State private var showReceipt = false
@@ -50,7 +51,9 @@ struct DeskView: View {
             Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.btcText) BTC at \(fill.price.usdText) per BTC.")
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { desk.suspend() } }
-        .task(id: scenePhase) { if scenePhase == .active { await desk.followMarket() } }
+        .task(id: MarketTask(phase: scenePhase, retryID: retryID)) {
+            if scenePhase == .active { await desk.followMarket() }
+        }
     }
 
     private var header: some View {
@@ -102,7 +105,10 @@ struct DeskView: View {
     }
 
     private var cashBalance: some View { balance("USD cash", desk.wallet.usd.usdText) }
-    private var bitcoinBalance: some View { balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC") }
+    private var bitcoinBalance: some View {
+        balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+            .accessibilityIdentifier("wallet.bitcoin")
+    }
 
     private func balance(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -123,16 +129,25 @@ struct DeskView: View {
                 Spacer(minLength: 8)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let live = desk.isLive
-                    Label(live ? "Live" : desk.connection == .connecting ? "Connecting" : "Reconnecting",
+                    let status = !live && desk.connection == .live ? .reconnecting : desk.connection
+                    Label(status.title,
                           systemImage: live ? "circle.fill" : "arrow.clockwise")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(live ? DeskStyle.mint : .secondary)
                 }
             }
+            if let message = desk.connection.message {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+            if desk.connection == .accessDenied || desk.historyIssue == .accessDenied {
+                Button("Retry Binance connection") { retryID = UUID() }
+                    .font(.subheadline)
+            }
             if desk.candles.isEmpty {
                 VStack(spacing: 10) {
-                    if !desk.historyUnavailable { ProgressView() }
-                    Text(desk.historyUnavailable ? "Chart history unavailable. Retrying…" : "Loading market history…")
+                    if !desk.historyUnavailable && desk.connection != .accessDenied { ProgressView() }
+                    Text(desk.historyUnavailable || desk.connection == .accessDenied
+                         ? historyStatus : "Loading market history…")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 190)
@@ -140,7 +155,7 @@ struct DeskView: View {
                 CandleChart(candles: desk.candles)
                     .frame(height: 190)
                 if desk.historyUnavailable {
-                    Text("Chart history is incomplete. Retrying…")
+                    Text(historyStatus)
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -149,6 +164,20 @@ struct DeskView: View {
         }
         .padding(16)
         .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var historyStatus: String {
+        switch desk.historyIssue {
+        case .accessDenied: "Binance refused access to chart history."
+        case nil where desk.connection == .accessDenied: "Chart history is unavailable."
+        case .rateLimited: "Chart history is waiting for the request cooldown."
+        default: "Chart history is incomplete. Retrying…"
+        }
+    }
+
+    private struct MarketTask: Equatable {
+        let phase: ScenePhase
+        let retryID: UUID
     }
 
     private var activity: some View {

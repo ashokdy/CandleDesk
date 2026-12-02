@@ -37,7 +37,7 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 
 - **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The interface displays USD as requested in the brief. Portfolio equity is `USD cash + BTC × mark`.
 - **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
-- **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate frames keep arriving. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
+- **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate or invalid frames keep arriving. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
 - **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
 - **Simulation.** Orders accept up to eight BTC decimal places. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
 
@@ -48,3 +48,15 @@ The test suite covers exact-price execution, balance conservation, changing-pric
 Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. For distribution, select the Apple signing team and archive the Release scheme.
 
 [Binance public market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only) · [Binance Spot WebSocket streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams)
+
+### Failure behavior
+
+| Situation | CandleDesk behavior |
+| --- | --- |
+| Network loss, DNS failure, server outage, or silent WebSocket | Pauses orders, keeps the last chart and valuation on screen, and retries with exponential backoff and jitter. |
+| Binance rejects public access | Shows **Access restricted** and offers a manual retry. CandleDesk uses public data endpoints and has no API-key configuration. If only chart history is restricted, trading can continue against fresh streamed prices. |
+| Binance returns HTTP 418 or 429 | Honors `Retry-After` and preserves the cooldown during foreground transitions. |
+| Duplicate, delayed, or future-dated quotes | Ignores the event. Trade eligibility requires a recent exchange timestamp and a recent monotonic receipt time. The exchange time check allows up to five seconds of clock skew ahead of the device. |
+| Callback from a closed connection | Ignores the callback, even if a new connection is already running. |
+
+The shared Xcode scheme includes a UI test that buys BTC using a debug-only feed, relaunches, and checks the balance and ledger. Run it with **Product → Test** on an iOS simulator. GitHub Actions runs the Swift tests, builds the iOS Release app, and compiles the simulator UI test target.

@@ -1,0 +1,18 @@
+name: Verify CandleDesk
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift tests
+        run: swift test
+      - name: Build for iOS device
+        run: xcodebuild -project CandleDesk.xcodeproj -scheme CandleDesk -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Build simulator UI tests
+        run: xcodebuild -project CandleDesk.xcodeproj -scheme CandleDesk -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing

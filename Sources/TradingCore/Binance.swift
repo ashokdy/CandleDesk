@@ -4,12 +4,12 @@ import FoundationNetworking
 #endif
 
 public enum MarketError: Error, Equatable {
-    case http(Int), invalidPayload, timeout, unsupportedFrame
+    case http(Int), accessDenied, rateLimited(Duration), invalidPayload, timeout, unsupportedFrame
 }
 
 public protocol MarketFeed: Sendable {
     func history() async throws -> [Candle]
-    func stream(onQuote: @Sendable (Quote) async -> Void) async throws
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws
 }
 
 public struct BinanceFeed: MarketFeed {
@@ -27,12 +27,12 @@ public struct BinanceFeed: MarketFeed {
     public func history() async throws -> [Candle] {
         let request = URLRequest(url: Self.restURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw MarketError.http(status) }
+        guard let response = response as? HTTPURLResponse else { throw MarketError.invalidPayload }
+        if let error = Self.responseError(response, body: data) { throw error }
         return try Self.decodeHistory(data)
     }
 
-    public func stream(onQuote: @Sendable (Quote) async -> Void) async throws {
+    public func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
         let socket = session.webSocketTask(with: URLRequest(url: Self.streamURL, timeoutInterval: 15))
         socket.maximumMessageSize = 65_536
         socket.resume()
@@ -40,21 +40,29 @@ public struct BinanceFeed: MarketFeed {
 
         try await withTaskCancellationHandler {
             let clock = ContinuousClock()
-            var deadline = clock.now.advanced(by: Quote.lifetime)
-            var lastEvent: Int64 = 0
+            var watchdog = QuoteWatchdog(startedAt: clock.now)
             while !Task.isCancelled {
-                let message = try await receive(socket, deadline: deadline, clock: clock)
+                let message: URLSessionWebSocketTask.Message
+                do {
+                    message = try await receive(socket, deadline: watchdog.deadline, clock: clock)
+                } catch {
+                    if let response = socket.response as? HTTPURLResponse,
+                       let rejection = Self.responseError(response) { throw rejection }
+                    throw error
+                }
                 let data: Data
                 switch message {
                 case .string(let text): data = Data(text.utf8)
                 case .data(let payload): data = payload
                 @unknown default: throw MarketError.unsupportedFrame
                 }
-                let quote = try Self.decodeQuote(data, received: clock.now)
-                guard quote.received < deadline else { throw MarketError.timeout }
-                guard quote.eventTime > lastEvent else { continue }
-                lastEvent = quote.eventTime
-                deadline = quote.received.advanced(by: Quote.lifetime)
+                let received = clock.now
+                guard received < watchdog.deadline else { throw MarketError.timeout }
+                guard let quote = try? Self.decodeQuote(data, received: received) else {
+                    if Self.isAccessError(data) { throw MarketError.accessDenied }
+                    continue
+                }
+                guard watchdog.accept(quote, wallTime: .now) else { continue }
                 await onQuote(quote)
             }
         } onCancel: {
@@ -76,6 +84,44 @@ public struct BinanceFeed: MarketFeed {
             guard let message = try await group.next() else { throw MarketError.timeout }
             return message
         }
+    }
+
+    static func responseError(
+        _ response: HTTPURLResponse, body: Data? = nil, now: Date = .now
+    ) -> MarketError? {
+        let status = response.statusCode
+        if status == 418 || status == 429 {
+            let header = response.value(forHTTPHeaderField: "Retry-After")
+            return .rateLimited(retryDelay(header, now: now))
+        }
+        if [401, 403, 451].contains(status) || body.map(isAccessError) == true {
+            return .accessDenied
+        }
+        return status == 101 || status == 200 ? nil : .http(status)
+    }
+
+    private static func retryDelay(_ header: String?, now: Date) -> Duration {
+        guard let value = header?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
+            return .seconds(60)
+        }
+        if let seconds = Int64(value), seconds >= 0 {
+            return .seconds(min(31_536_000, max(1, seconds)))
+        }
+        let formatter = DateFormatter()
+        formatter.locale = wireLocale
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        guard let date = formatter.date(from: value) else { return .seconds(60) }
+        return .seconds(min(31_536_000, max(1, date.timeIntervalSince(now))))
+    }
+
+    private static func isAccessError(_ data: Data) -> Bool {
+        guard let code = try? JSONDecoder().decode(ErrorBody.self, from: data).code else { return false }
+        return code == -2014 || code == -2015
+    }
+
+    private struct ErrorBody: Decodable {
+        let code: Int
     }
 
     static func decodeHistory(_ data: Data) throws -> [Candle] {
@@ -132,5 +178,23 @@ public struct BinanceFeed: MarketFeed {
             let l: String
             let c: String
         }
+    }
+}
+
+
+struct QuoteWatchdog {
+    private(set) var deadline: ContinuousClock.Instant
+    private var lastEventTime: Int64 = 0
+
+    init(startedAt: ContinuousClock.Instant) {
+        deadline = startedAt.advanced(by: Quote.lifetime)
+    }
+
+    mutating func accept(_ quote: Quote, wallTime: Date) -> Bool {
+        guard quote.received < deadline, quote.eventTime > lastEventTime,
+              quote.hasRecentExchangeTime(at: wallTime) else { return false }
+        lastEventTime = quote.eventTime
+        deadline = quote.received.advanced(by: Quote.lifetime)
+        return true
     }
 }

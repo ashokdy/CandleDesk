@@ -43,7 +43,8 @@ import TradingCore
 @Test func rejectedWriteCannotPublishAFillOrDebitTheWallet() async throws {
     let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
     let store = FailingOrderStore()
-    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle))
+    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle),
+                               timing: .init(now: { candle.date }))
     let session = Task { await desk.followMarket() }
     defer { session.cancel() }
     let deadline = ContinuousClock.now.advanced(by: .seconds(2))
@@ -69,7 +70,7 @@ private struct SingleQuoteFeed: MarketFeed {
 
     func history() async throws -> [Candle] { [candle] }
 
-    func stream(onQuote: @Sendable (Quote) async -> Void) async throws {
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
         await onQuote(Quote(candle: candle, eventTime: candle.id + 1, received: .now))
         try await Task.sleep(for: .seconds(60))
     }
@@ -96,7 +97,8 @@ private final class FailingOrderStore: TradingStore {
 @Test func suspensionDisqualifiesThePreviouslyLiveQuote() async throws {
     let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
     let store = FailingOrderStore()
-    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle))
+    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle),
+                               timing: .init(now: { candle.date }))
     let session = Task { await desk.followMarket() }
     defer { session.cancel() }
     let deadline = ContinuousClock.now.advanced(by: .seconds(2))
@@ -109,4 +111,97 @@ private final class FailingOrderStore: TradingStore {
     #expect(desk.mark?.price == candle.close)
     #expect(desk.orderError == TradingError.staleQuote.localizedDescription)
     #expect(store.submittedFill == nil)
+}
+
+@MainActor
+@Test func reconnectDropsLateCallbacksAndRecoversFromNetworkLoss() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let feed = ReconnectingFeed(candle: candle)
+    let desk = try TradingDesk(store: FailingOrderStore(), feed: feed, timing: .init(
+        now: { candle.date.addingTimeInterval(5) },
+        jitter: { 0 },
+        sleep: { _ in }
+    ))
+    await desk.followMarket()
+    #expect(desk.connection == .accessDenied)
+    #expect(await feed.attempts == 2)
+    #expect(desk.mark?.date == candle.date.addingTimeInterval(3))
+    #expect(desk.liveQuote == nil)
+}
+
+@MainActor
+@Test func rateLimitCooldownSurvivesSuspensionAndUsesTheServerDelay() async throws {
+    let instant = ContinuousClock.now
+    let delays = RecordedDelays()
+    let feed = RateLimitedFeed()
+    let desk = try TradingDesk(store: FailingOrderStore(), feed: feed, timing: .init(
+        instant: { instant },
+        sleep: { duration in
+            await delays.record(duration)
+            throw CancellationError()
+        }
+    ))
+    await desk.followMarket()
+    #expect(desk.connection == .rateLimited)
+    desk.suspend()
+    await desk.followMarket()
+    #expect(await delays.values == [.seconds(120), .seconds(120)])
+    #expect(await feed.attempts == 1)
+    #expect(desk.liveQuote == nil)
+}
+
+@MainActor
+@Test func delayedQuoteCannotOverwriteCachedPriceOrFundAnOrder() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let store = FailingOrderStore()
+    let desk = try TradingDesk(store: store, feed: ReconnectingFeed(candle: candle), timing: .init(
+        now: { candle.date.addingTimeInterval(60) }, sleep: { _ in }
+    ))
+    await desk.followMarket()
+    desk.execute(.buy, quantity: Decimal(string: "0.1"))
+    #expect(desk.mark == nil)
+    #expect(store.submittedFill == nil)
+    #expect(desk.orderError == TradingError.staleQuote.localizedDescription)
+}
+
+private actor ReconnectingFeed: MarketFeed {
+    let candle: Candle
+    var attempts = 0
+    private var oldCallback: (@Sendable (Quote) async -> Void)?
+
+    init(candle: Candle) { self.candle = candle }
+
+    func history() async throws -> [Candle] { [candle] }
+
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
+        attempts += 1
+        if attempts == 1 {
+            oldCallback = onQuote
+            await onQuote(tick(offset: 1))
+            throw URLError(.networkConnectionLost)
+        }
+        await oldCallback?(tick(offset: 5))
+        await onQuote(tick(offset: 3))
+        throw MarketError.accessDenied
+    }
+
+    private func tick(offset: Int64) -> Quote {
+        Quote(candle: candle, eventTime: candle.id + offset * 1_000, received: .now)
+    }
+}
+
+private actor RateLimitedFeed: MarketFeed {
+    var attempts = 0
+
+    func history() async throws -> [Candle] { throw MarketError.accessDenied }
+
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
+        attempts += 1
+        throw MarketError.rateLimited(.seconds(120))
+    }
+}
+
+private actor RecordedDelays {
+    private(set) var values: [Duration] = []
+    func record(_ duration: Duration) { values.append(duration) }
 }

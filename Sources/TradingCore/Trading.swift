@@ -38,6 +38,11 @@ public struct Quote: Equatable, Sendable {
         self.received = received
     }
 
+    public func hasRecentExchangeTime(at now: Date) -> Bool {
+        let age = now.timeIntervalSince(feedDate)
+        return (-5...10).contains(age)
+    }
+
     public func isFresh(at now: ContinuousClock.Instant) -> Bool {
         let age = received.duration(to: now)
         return age >= .zero && age < Self.lifetime
