@@ -26,7 +26,24 @@ struct DeskView: View {
     }
 
     private var isPresenting: Binding<Bool> {
-        Binding(get: { presentation != nil }, set: { if !$0 { presentation = nil } })
+        Binding(
+            get: {
+                switch presentation {
+                case .order, .ledger: true
+                case .receipt, nil: false
+                }
+            },
+            set: { if !$0 { presentation = nil } }
+        )
+    }
+
+    private var receiptFill: Fill? {
+        if case .receipt(let fill) = presentation { return fill }
+        return nil
+    }
+
+    private var showingReceipt: Binding<Bool> {
+        Binding(get: { receiptFill != nil }, set: { if !$0 { presentation = nil } })
     }
 
     var body: some View {
@@ -49,17 +66,25 @@ struct DeskView: View {
         }
         .background(DeskStyle.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { orderActions }
-        .sheet(isPresented: isPresenting) {
+        .sheet(isPresented: isPresenting, onDismiss: {
+            if let fill = desk.latestFill {
+                presentation = .receipt(fill)
+                desk.prepareOrder()
+            }
+        }) {
             switch presentation {
             case .order(let side):
-                OrderTicket(side: side, desk: desk) { presentation = .receipt($0) }
+                OrderTicket(side: side, desk: desk)
             case .ledger:
                 ledger
-            case .receipt(let fill):
-                receipt(fill)
-            case nil:
+            case .receipt, nil:
                 EmptyView()
             }
+        }
+        .alert("Paper order filled", isPresented: showingReceipt, presenting: receiptFill) { _ in
+            Button("Done", role: .cancel) {}
+        } message: { fill in
+            Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.btcText) BTC at \(fill.price.usdText) per BTC.")
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { desk.suspend() } }
         .task(id: MarketTask(phase: scenePhase, retryID: retryID)) {
@@ -215,12 +240,6 @@ struct DeskView: View {
     private var ledger: some View {
         detailSheet("Trade history") {
             List(desk.fills.reversed()) { FillRow(fill: $0) }
-        }
-    }
-
-    private func receipt(_ fill: Fill) -> some View {
-        detailSheet("Paper order filled") {
-            List { FillRow(fill: fill) }
         }
     }
 

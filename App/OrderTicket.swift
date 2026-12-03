@@ -7,7 +7,6 @@ struct OrderTicket: View {
     @FocusState private var editing: Bool
     let side: Side
     let desk: TradingDesk
-    let onFilled: (Fill) -> Void
     @State private var input = ""
 
     private var quantity: Decimal? { BitcoinQuantity.parse(input, locale: locale) }
@@ -41,7 +40,7 @@ struct OrderTicket: View {
                         }
                         Button(side == .buy ? "Place paper buy" : "Place paper sell") {
                             desk.execute(side, quantity: quantity)
-                            if let fill = desk.latestFill { onFilled(fill) }
+                            if desk.latestFill != nil { dismiss() }
                         }
                         .fontWeight(.semibold)
                         .disabled(quote == nil || (quantity ?? 0) <= 0)
