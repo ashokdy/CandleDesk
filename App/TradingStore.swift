@@ -54,7 +54,11 @@ final class FillRecord {
     }
 
     func domainValue() throws -> Fill {
-        guard let side = Side(rawValue: side) else { throw StoreError.invalidRecord }
+        guard let side = Side(rawValue: side),
+              [quantity, price, total].allSatisfy({ !$0.isNaN && $0 > 0 }),
+              quantity * price == total,
+              date.timeIntervalSinceReferenceDate.isFinite,
+              quoteDate.timeIntervalSinceReferenceDate.isFinite else { throw StoreError.invalidRecord }
         return Fill(id: id, side: side, quantity: quantity, price: price, total: total,
                     date: date, quoteDate: quoteDate, pair: try storedPair(baseAsset, quoteAsset))
     }
@@ -82,7 +86,9 @@ final class SwiftDataTradingStore: TradingStore {
 
     init(url: URL? = nil, initialWallet: Wallet = Wallet()) throws {
         pair = initialWallet.pair
-        guard pair.isValid, pair == .bitcoinUSD || url != nil else { throw StoreError.invalidRecord }
+        guard pair.isValid, pair == .bitcoinUSD || url != nil,
+              !initialWallet.baseBalance.isNaN, !initialWallet.quoteBalance.isNaN,
+              initialWallet.baseBalance == 0, initialWallet.quoteBalance >= 0 else { throw StoreError.invalidRecord }
         let schema = Schema([AccountRecord.self, FillRecord.self])
         let configuration = if let url {
             ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
@@ -124,7 +130,7 @@ final class SwiftDataTradingStore: TradingStore {
 
         let mark: PortfolioMark?
         switch (account.markPrice, account.markDate) {
-        case let (price?, date?) where !price.isNaN && price > 0:
+        case let (price?, date?) where !price.isNaN && price > 0 && date.timeIntervalSinceReferenceDate.isFinite:
             mark = PortfolioMark(price: price, date: date)
         case (nil, nil) where wallet.baseBalance == 0:
             mark = nil
@@ -135,7 +141,18 @@ final class SwiftDataTradingStore: TradingStore {
     }
 
     func save(wallet: Wallet, mark: PortfolioMark, fill: Fill?) throws {
-        guard wallet.pair == pair, fill.map({ $0.pair == pair }) ?? true else { throw StoreError.invalidRecord }
+        guard wallet.pair == pair, fill.map({ $0.pair == pair }) ?? true,
+              !wallet.baseBalance.isNaN, !wallet.quoteBalance.isNaN,
+              wallet.baseBalance >= 0, wallet.quoteBalance >= 0,
+              !mark.price.isNaN, mark.price > 0, mark.date.timeIntervalSinceReferenceDate.isFinite,
+              !wallet.value(at: mark.price).isNaN else { throw StoreError.invalidRecord }
+        if let fill {
+            guard [fill.quantity, fill.price, fill.total].allSatisfy({ !$0.isNaN && $0 > 0 }),
+                  fill.quantity * fill.price == fill.total,
+                  fill.date.timeIntervalSinceReferenceDate.isFinite,
+                  fill.quoteDate.timeIntervalSinceReferenceDate.isFinite,
+                  sequence < Int.max else { throw StoreError.invalidRecord }
+        }
         account.baseAsset = pair.base
         account.quoteAsset = pair.quote
         account.usd = wallet.quoteBalance

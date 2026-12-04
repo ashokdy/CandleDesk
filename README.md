@@ -12,7 +12,7 @@ CandleDesk is a native iOS, iPadOS and macOS paper-trading simulator for Bitcoin
 
 1. Launch and confirm that the USD cash balance starts at $10,000 and Bitcoin at 0 BTC. Press and drag on the candlestick chart to inspect a minute.
 2. When the market shows **Live**, open **Buy BTC**, enter `0.01`, and place the paper order. Check the receipt, the BTC and USD balances, and the ledger.
-3. Open **Sell BTC** and sell the position. Compare both fills and their execution prices in **Trade history**.
+3. Open **Sell BTC** and sell the position. Compare both fills and their execution prices in **Trade history**. The dashboard previews the latest three fills at compact width and up to ten on regular-width iPad and macOS; **View all** opens the complete ledger.
 4. Disconnect the device or simulator from the network. The last valuation stays visible and order entry locks when the feed disconnects or the quote expires. Restore connectivity to see the chart backfill and live orders unlock.
 5. Force quit and relaunch. Balances and fills survive the restart. The last saved mark is available offline until a fresh market price arrives.
 
@@ -88,7 +88,16 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 
 The test suite covers exact-price execution, balance conservation, changing-price exits, localized BTC input, maximum buy size, insufficient balances, quote expiration, app suspension, candle reconciliation, strict Binance decoding, database restoration, a rejected order write, and release of the view model after a cancelled market session even when a feed retains its callback. The runtime tests compile the same orchestration and persistence sources used by the app.
 
-Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. On iPad and macOS, also verify layout resizing and hardware keyboard input. Runtime memory usage and dirty memory require profiling with Instruments (Allocations, Leaks and VM Tracker); passing unit tests alone does not establish the absence of memory leaks.
+Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. The dashboard adapts its chart height and switches to two columns at widths of 1,000 points or greater (except at accessibility text sizes). Verify the following platform-specific scenarios:
+
+| Platform | Manual checks |
+| --- | --- |
+| iPhone | Small and large screens, portrait and landscape, decimal keyboard, Done/Close, invalid paste, Dynamic Type and VoiceOver, three-row preview and full ledger. |
+| iPad | Portrait/landscape, narrow and wide multitasking windows, hardware keyboard and pointer, chart selection, ten-row preview at regular width, sheet and receipt dismissal. |
+| macOS | Minimum and expanded window sizes, keyboard navigation, trackpad/mouse chart selection, scrollable order form and ledger, background/foreground reconnection. |
+| All | Zero holdings and exhausted cash, Max with a changing quote, duplicate taps, network loss while entering an order, low-storage save errors, fresh and stale market data, and force-quit/relaunch. |
+
+The app is designed for a single wallet window; enabling simultaneous independent wallet windows in future requires shared account state and centralized market-session ownership. Runtime memory usage and dirty memory require profiling with Instruments (Allocations, Leaks and VM Tracker); passing unit tests alone does not establish the absence of memory leaks.
 
 For distribution, select the Apple signing team and archive the Release scheme.
 
@@ -101,7 +110,8 @@ For distribution, select the Apple signing team and archive the Release scheme.
 | Network loss, DNS failure, server outage, or silent WebSocket | Pauses orders, keeps the last chart and valuation on screen, and retries with exponential backoff and jitter. |
 | Binance rejects public access | Shows **Access restricted** and offers a manual retry. CandleDesk uses public data endpoints and has no API-key configuration. If only chart history is restricted, trading can continue against fresh streamed prices. |
 | Binance returns HTTP 418 or 429 | Honors `Retry-After` and preserves the cooldown during foreground transitions. |
-| Duplicate, delayed, or future-dated quotes | Ignores the event. Trade eligibility requires a recent exchange timestamp and a recent monotonic receipt time. The exchange time check allows up to five seconds of clock skew ahead of the device. |
+| Stale or future-dated REST history | Rejects the response and retries history independently without invalidating a fresh stream. |
+| Duplicate, delayed, or future-dated quotes | Ignores the event. Trade eligibility requires a recent exchange timestamp, a matching current or just-closed candle, and a recent monotonic receipt time. The exchange time check allows up to five seconds of clock skew ahead of the device. |
 | Callback from a closed connection | Ignores the callback, even if a new connection is already running. |
 
-The shared Xcode scheme includes a UI test that buys BTC using a debug-only feed, relaunches, and checks the balance and ledger. Run it with **Product → Test** on an iOS simulator. GitHub Actions runs the Swift tests, builds the iOS and native macOS Release apps, and compiles the simulator UI test target. The CI workflow does not execute the UI test; run it separately on a simulator with the shared scheme.
+The shared Xcode scheme includes UI tests for buying BTC and restoring the wallet, dismissing numeric input without submitting an order, and adapting the history preview to iPhone, full-screen iPad and macOS. Debug-only fixtures supply deterministic quotes and trade history. Run them with **Product → Test** on an iOS simulator or macOS. GitHub Actions runs the Swift tests, builds the iOS and native macOS Release apps, and compiles the simulator and macOS UI test targets. The CI workflow does not execute UI tests; run them separately on the intended platform with the shared scheme.

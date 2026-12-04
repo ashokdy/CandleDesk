@@ -54,7 +54,25 @@ private struct DeskRoot: View {
         if let value = ProcessInfo.processInfo.environment["CANDLEDESK_UI_TEST_WALLET"],
            let id = UUID(uuidString: value) {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.uuidString).store")
-            return try TradingDesk(store: SwiftDataTradingStore(url: url), feed: UITestMarketFeed())
+            let store = try SwiftDataTradingStore(url: url)
+            let feed = UITestMarketFeed()
+            if ProcessInfo.processInfo.environment["CANDLEDESK_UI_TEST_SEED_HISTORY"] == "1" {
+                let snapshot = try store.load()
+                if snapshot.fills.isEmpty {
+                    let date = Date.now
+                    let candle = try feed.candle(at: date)
+                    let instant = ContinuousClock.now
+                    let quote = Quote(candle: candle, eventTime: Int64(date.timeIntervalSince1970 * 1_000), received: instant)
+                    var wallet = snapshot.wallet
+                    for _ in 0..<4 {
+                        let result = try TradingEngine.execute(.buy, quantity: Decimal(1) / 1_000, wallet: wallet,
+                                                               quote: quote, now: instant, date: date, id: UUID())
+                        try store.save(wallet: result.wallet, mark: PortfolioMark(price: quote.price, date: quote.feedDate), fill: result.fill)
+                        wallet = result.wallet
+                    }
+                }
+            }
+            return try TradingDesk(store: store, feed: feed)
         }
         #endif
         return try TradingDesk(store: SwiftDataTradingStore(), feed: BinanceFeed())
@@ -74,7 +92,7 @@ private struct UITestMarketFeed: MarketFeed {
         }
     }
 
-    private func candle(at date: Date) throws -> Candle {
+    func candle(at date: Date) throws -> Candle {
         let minute = Int64(date.timeIntervalSince1970 / Candle.interval)
         return try Candle(id: minute * 60_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
     }

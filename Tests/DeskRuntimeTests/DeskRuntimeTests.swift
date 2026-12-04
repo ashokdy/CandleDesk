@@ -80,10 +80,11 @@ private struct SingleQuoteFeed: MarketFeed {
 private final class FailingOrderStore: TradingStore {
     enum WriteError: Error { case rejected }
     var rejectOrder = true
+    var initialMark: PortfolioMark?
     private(set) var submittedFill: Fill?
 
     func load() throws -> (wallet: Wallet, mark: PortfolioMark?, fills: [Fill]) {
-        (Wallet(), nil, [])
+        (Wallet(), initialMark, [])
     }
 
     func save(wallet: Wallet, mark: PortfolioMark, fill: Fill?) throws {
@@ -269,6 +270,69 @@ private actor RetainingFeed: MarketFeed {
     func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
         callback = onQuote
         await onQuote(Quote(candle: candle, eventTime: candle.id + 1, received: .now))
+        try await Task.sleep(for: .seconds(60))
+    }
+}
+
+@MainActor
+@Test func futureCachedMarkDoesNotPreventFreshQuoteAfterClockCorrection() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let store = FailingOrderStore()
+    store.initialMark = PortfolioMark(price: 60_000, date: candle.date.addingTimeInterval(3_600))
+    let desk = try TradingDesk(store: store, feed: SingleQuoteFeed(candle: candle),
+                               timing: .init(now: { candle.date }))
+    let session = Task { await desk.followMarket() }
+    defer { session.cancel() }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while !desk.isLive, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(desk.isLive)
+    #expect(desk.mark?.price == candle.close)
+    session.cancel()
+    await session.value
+}
+
+@MainActor
+@Test func invalidStoreValuesAreRejectedWithoutChangingWallet() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try SwiftDataTradingStore(url: directory.appendingPathComponent("wallet.store"))
+    let mark = PortfolioMark(price: 50_000, date: .now)
+    #expect(throws: StoreError.invalidRecord) {
+        try store.save(wallet: Wallet(usd: -1), mark: mark, fill: nil)
+    }
+    #expect(throws: StoreError.invalidRecord) {
+        try store.save(wallet: Wallet(), mark: PortfolioMark(price: 0, date: .now), fill: nil)
+    }
+    #expect(try store.load().wallet == Wallet())
+    #expect(try store.load().fills.isEmpty)
+}
+
+@MainActor
+@Test func invalidFutureHistoryCannotHideAValidLiveCandle() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let future = try Candle(id: candle.id + 600_000, open: 60_000, high: 60_000, low: 60_000, close: 60_000)
+    let desk = try TradingDesk(store: FailingOrderStore(), feed: InvalidHistoryFeed(live: candle, historyCandle: future),
+                               timing: .init(now: { candle.date }, sleep: { _ in throw CancellationError() }))
+    let session = Task { await desk.followMarket() }
+    defer { session.cancel() }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while (!desk.isLive || !desk.historyUnavailable), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(desk.isLive)
+    #expect(desk.historyUnavailable)
+    #expect(desk.candles == [candle])
+    session.cancel()
+    await session.value
+}
+
+private struct InvalidHistoryFeed: MarketFeed {
+    let live: Candle
+    let historyCandle: Candle
+    func history() async throws -> [Candle] { [historyCandle] }
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
+        await onQuote(Quote(candle: live, eventTime: live.id + 1, received: .now))
         try await Task.sleep(for: .seconds(60))
     }
 }

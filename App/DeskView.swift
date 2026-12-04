@@ -7,7 +7,9 @@ enum DeskStyle {
     static let mint = Color(red: 0.40, green: 0.95, blue: 0.76)
     static let coral = Color(red: 1.0, green: 0.53, blue: 0.51)
     static let contentMaxWidth: CGFloat = 650
-    static let chartHeight: CGFloat = 190
+    static let expandedContentMaxWidth: CGFloat = 1200
+    static let compactChartHeight: CGFloat = 190
+    static let wideChartHeight: CGFloat = 270
     static let panelCornerRadius: CGFloat = 20
 }
 
@@ -25,70 +27,76 @@ extension Decimal {
 
 struct DeskView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     let desk: TradingDesk
     @State private var retryID = UUID()
     @State private var presentation: Presentation?
+    @State private var receiptFill: Fill?
+    @State private var layout: DashboardLayout = .compact
 
-    private enum Presentation {
+    private enum DashboardLayout: Equatable, Sendable {
+        case compact, wide, expanded
+    }
+
+    private enum Presentation: Identifiable {
         case order(Side)
         case ledger
-        case receipt(Fill)
-    }
 
-    private var isPresenting: Binding<Bool> {
-        Binding(
-            get: {
-                switch presentation {
-                case .order, .ledger: true
-                case .receipt, nil: false
-                }
-            },
-            set: { if !$0 { presentation = nil } }
-        )
-    }
-
-    private var receiptFill: Fill? {
-        if case .receipt(let fill) = presentation { return fill }
-        return nil
+        var id: String {
+            switch self {
+            case .order(let side): side.rawValue
+            case .ledger: "ledger"
+            }
+        }
     }
 
     private var showingReceipt: Binding<Bool> {
-        Binding(get: { receiptFill != nil }, set: { if !$0 { presentation = nil } })
+        Binding(get: { receiptFill != nil }, set: { if !$0 { receiptFill = nil } })
+    }
+
+    private var chartHeight: CGFloat {
+        layout == .compact ? DeskStyle.compactChartHeight : DeskStyle.wideChartHeight
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                portfolio
-                market
-                if desk.storageWarning {
-                    Label("Local storage is unavailable. The latest valuation may not be saved.",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                if layout == .expanded && !dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .top, spacing: 18) {
+                        overview.frame(maxWidth: DeskStyle.contentMaxWidth)
+                        activity.frame(maxWidth: .infinity)
+                    }
+                } else {
+                    overview
+                    activity
                 }
-                activity
             }
             .padding(20)
-            .frame(maxWidth: DeskStyle.contentMaxWidth)
+            .frame(maxWidth: layout == .expanded && !dynamicTypeSize.isAccessibilitySize
+                   ? DeskStyle.expandedContentMaxWidth : DeskStyle.contentMaxWidth)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: DashboardLayout.self) { geometry in
+            let width = geometry.size.width
+            return width >= 1_000 ? .expanded : (width >= 600 ? .wide : .compact)
+        } action: { layout = $0 }
         .background(DeskStyle.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { orderActions }
-        .sheet(isPresented: isPresenting, onDismiss: {
+        .sheet(item: $presentation, onDismiss: {
             if let fill = desk.latestFill {
-                presentation = .receipt(fill)
+                receiptFill = fill
                 desk.prepareOrder()
             }
-        }) {
-            switch presentation {
+        }) { sheet in
+            switch sheet {
             case .order(let side):
                 OrderTicket(side: side, desk: desk)
             case .ledger:
                 ledger
-            case .receipt, nil:
-                EmptyView()
             }
         }
         .alert("Paper order filled", isPresented: showingReceipt, presenting: receiptFill) { _ in
@@ -102,22 +110,44 @@ struct DeskView: View {
         }
     }
 
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            portfolio
+            market
+            if desk.storageWarning {
+                Label("Local storage is unavailable. The latest valuation may not be saved.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
     private var header: some View {
-        HStack(alignment: .center) {
+        ViewThatFits(in: .horizontal) {
+            HStack { brand; Spacer(minLength: 8); modeBadge }
+            VStack(alignment: .leading, spacing: 8) { brand; modeBadge }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var brand: some View {
+        HStack(spacing: 8) {
             Image(systemName: "chart.bar.xaxis")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(DeskStyle.mint)
                 .accessibilityHidden(true)
             Text("CandleDesk").font(.title2.bold())
-            Spacer()
-            Text("PAPER TRADING")
-                .font(.caption2.monospaced().weight(.semibold))
-                .foregroundStyle(DeskStyle.mint)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(DeskStyle.mint.opacity(0.10), in: Capsule())
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private var modeBadge: some View {
+        Text("PAPER TRADING")
+            .font(.caption2.monospaced().weight(.semibold))
+            .foregroundStyle(DeskStyle.mint)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(DeskStyle.mint.opacity(0.10), in: Capsule())
     }
 
     private var portfolio: some View {
@@ -127,9 +157,12 @@ struct DeskView: View {
                 Text(desk.equity.priceText(desk.wallet.pair.quote))
                     .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
-                if !desk.isLive, let mark = desk.mark {
-                    Text("Last marked \(mark.date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.65)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    if !desk.isLive, let mark = desk.mark {
+                        Text("Last marked \(mark.date.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -196,9 +229,9 @@ struct DeskView: View {
                          ? historyStatus : "Loading market history…")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: DeskStyle.chartHeight)
+                .frame(maxWidth: .infinity, minHeight: chartHeight)
             } else {
-                CandleChart(candles: desk.candles, pair: desk.wallet.pair)
+                CandleChart(candles: desk.candles, pair: desk.wallet.pair, height: chartHeight)
                 if desk.historyUnavailable {
                     Text(historyStatus)
                         .font(.caption).foregroundStyle(.secondary)
@@ -225,21 +258,33 @@ struct DeskView: View {
         let retryID: UUID
     }
 
+    private var historyPreviewLimit: Int {
+        #if os(macOS)
+        return 10
+        #else
+        return horizontalSizeClass == .regular ? 10 : 3
+        #endif
+    }
+
     private var activity: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Trade history").font(.headline)
                 Spacer()
-                if desk.fills.count > 3 {
-                    Button("View all") { presentation = .ledger }.foregroundStyle(DeskStyle.mint)
+                if desk.fills.count > historyPreviewLimit {
+                    Button("View all") { presentation = .ledger }
+                        .foregroundStyle(DeskStyle.mint)
+                        .accessibilityIdentifier("history.viewAll")
                 }
             }
             if desk.fills.isEmpty {
                 Text("Your filled paper orders will appear here.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(Array(desk.fills.suffix(3).reversed())) { fill in
-                FillRow(fill: fill).padding(.vertical, 4)
+            ForEach(Array(desk.fills.suffix(historyPreviewLimit).reversed())) { fill in
+                FillRow(fill: fill)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("history.preview.\(fill.id.uuidString)")
             }
         }
         .padding(16)
@@ -248,7 +293,9 @@ struct DeskView: View {
 
     private var ledger: some View {
         detailSheet("Trade history") {
-            List(desk.fills.reversed()) { FillRow(fill: $0) }
+            List(desk.fills.reversed()) { fill in
+                FillRow(fill: fill).accessibilityIdentifier("history.ledger.\(fill.id.uuidString)")
+            }
         }
     }
 

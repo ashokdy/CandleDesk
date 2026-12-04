@@ -73,7 +73,9 @@ public struct Quote: Equatable, Sendable {
 
     public func hasRecentExchangeTime(at now: Date) -> Bool {
         let age = now.timeIntervalSince(feedDate)
-        return (-5...10).contains(age)
+        // A recently received event must also describe the current or just-closed minute.
+        guard eventTime >= candle.id else { return false }
+        return (-5...10).contains(age) && eventTime - candle.id <= Candle.intervalMilliseconds + 10_000
     }
 
     public func isFresh(at now: ContinuousClock.Instant) -> Bool {
@@ -190,7 +192,7 @@ public struct Fill: Identifiable, Equatable, Sendable {
 }
 
 public enum TradingError: LocalizedError, Equatable {
-    case invalidQuantity, staleQuote, marketMismatch, insufficientBalance(String)
+    case invalidQuantity, staleQuote, marketMismatch, invalidWallet, insufficientBalance(String)
 
     public static let insufficientUSD = Self.insufficientBalance("USD")
     public static let insufficientBTC = Self.insufficientBalance("BTC")
@@ -200,6 +202,7 @@ public enum TradingError: LocalizedError, Equatable {
         case .invalidQuantity: "Enter a positive amount within the market quantity precision."
         case .staleQuote: "Wait for a fresh live price before placing an order."
         case .marketMismatch: "The quote belongs to a different trading market."
+        case .invalidWallet: "The wallet balance is invalid or exceeds supported precision."
         case .insufficientBalance(let asset): "Your \(asset) balance is too low for this order."
         }
     }
@@ -235,10 +238,15 @@ public struct MarketRules: Sendable {
     }
 
     public func maximum(for side: Side, wallet: Wallet, quote: Quote?) -> Decimal? {
+        guard wallet.pair.isValid, !wallet.baseBalance.isNaN, !wallet.quoteBalance.isNaN,
+              wallet.baseBalance >= 0, wallet.quoteBalance >= 0 else { return nil }
         if side == .sell { return roundedDown(wallet.baseBalance) }
-        guard let quote, quote.pair == wallet.pair, wallet.pair.isValid else { return nil }
+        guard let quote, quote.pair == wallet.pair else { return nil }
         let amount = roundedDown(wallet.quoteBalance / quote.price)
-        return amount * quote.price > wallet.quoteBalance ? amount - step : amount
+        guard !amount.isNaN, amount >= 0 else { return nil }
+        let total = amount * quote.price
+        guard !total.isNaN else { return nil }
+        return total > wallet.quoteBalance ? max(0, amount - step) : amount
     }
 
     func roundedDown(_ quantity: Decimal) -> Decimal {
@@ -264,8 +272,12 @@ public enum TradingEngine {
         _ side: Side, quantity: Decimal, wallet: Wallet, quote: Quote?,
         now: ContinuousClock.Instant, date: Date, id: UUID, rules: MarketRules = .standard
     ) throws -> (wallet: Wallet, fill: Fill) {
-        guard let quote, quote.isFresh(at: now) else { throw TradingError.staleQuote }
+        guard let quote, quote.isFresh(at: now), quote.hasRecentExchangeTime(at: date) else {
+            throw TradingError.staleQuote
+        }
         guard quote.pair == wallet.pair, wallet.pair.isValid else { throw TradingError.marketMismatch }
+        guard !wallet.baseBalance.isNaN, !wallet.quoteBalance.isNaN,
+              wallet.baseBalance >= 0, wallet.quoteBalance >= 0 else { throw TradingError.invalidWallet }
         guard !quantity.isNaN, quantity > 0, quantity == rules.roundedDown(quantity) else {
             throw TradingError.invalidQuantity
         }
@@ -277,6 +289,9 @@ public enum TradingEngine {
         case .buy: Wallet(pair: wallet.pair, baseBalance: wallet.baseBalance + quantity, quoteBalance: wallet.quoteBalance - total)
         case .sell: Wallet(pair: wallet.pair, baseBalance: wallet.baseBalance - quantity, quoteBalance: wallet.quoteBalance + total)
         }
+        guard !next.baseBalance.isNaN, !next.quoteBalance.isNaN,
+              next.baseBalance >= 0, next.quoteBalance >= 0,
+              !next.value(at: quote.price).isNaN else { throw TradingError.invalidWallet }
         return (next, Fill(id: id, side: side, quantity: quantity, price: quote.price,
                            total: total, date: date, quoteDate: quote.feedDate, pair: wallet.pair))
     }

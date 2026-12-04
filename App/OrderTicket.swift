@@ -26,10 +26,16 @@ struct OrderTicket: View {
                             .onChange(of: input) { oldValue, newValue in
                                 if !desk.rules.acceptsQuantityInput(newValue, locale: locale) {
                                     input = oldValue
+                                } else {
+                                    desk.clearOrderError()
                                 }
                             }
                             .monospacedDigit()
-                        Button("Max", action: setMaximum).buttonStyle(.borderless)
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            Button("Max", action: setMaximum)
+                                .buttonStyle(.borderless)
+                                .disabled((desk.rules.maximum(for: side, wallet: desk.wallet, quote: desk.liveQuote) ?? 0) <= 0)
+                        }
                     }
                     Text(side == .buy
                          ? "Available: \(desk.wallet.quoteBalance.priceText(desk.wallet.pair.quote))"
@@ -46,8 +52,13 @@ struct OrderTicket: View {
                         if quote == nil {
                             Text("A fresh live price is required.")
                                 .foregroundStyle(.secondary)
+                        } else if let quantity, let maximum = desk.rules.maximum(for: side, wallet: desk.wallet, quote: quote), quantity > maximum {
+                            Text("Amount exceeds the available \(side == .buy ? desk.wallet.pair.quote : desk.wallet.pair.base) balance at the live price.")
+                                .font(.footnote)
+                                .foregroundStyle(DeskStyle.coral)
                         }
                         Button(side == .buy ? "Place paper buy" : "Place paper sell") {
+                            editing = false
                             desk.execute(side, quantity: quantity)
                             if desk.latestFill != nil { dismiss() }
                         }
@@ -73,8 +84,14 @@ struct OrderTicket: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { editing = false }
-                        .accessibilityIdentifier("order.keyboardDone")
+                    Button(editing ? "Done" : "Close") {
+                        if editing {
+                            editing = false
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .accessibilityIdentifier(editing ? "order.keyboardDone" : "order.close")
                 }
             }
         }
@@ -87,6 +104,8 @@ struct OrderTicket: View {
         guard let maximum = desk.rules.maximum(for: side, wallet: desk.wallet, quote: desk.liveQuote) else {
             return
         }
+        guard maximum > 0 else { return }
+        desk.clearOrderError()
         input = maximum.formatted(.number.grouping(.never)
             .precision(.fractionLength(0...desk.rules.quantityScale)).locale(locale))
     }

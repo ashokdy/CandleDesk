@@ -18,3 +18,5 @@ jobs:
         run: xcodebuild -project CandleDesk.xcodeproj -scheme CandleDesk -configuration Release -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - name: Build simulator UI tests
         run: xcodebuild -project CandleDesk.xcodeproj -scheme CandleDesk -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Build native macOS UI tests
+        run: xcodebuild -project CandleDesk.xcodeproj -scheme CandleDesk -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build-for-testing

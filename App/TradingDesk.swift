@@ -190,8 +190,10 @@ final class TradingDesk {
         }
     }
 
+    func clearOrderError() { orderError = nil }
+
     func prepareOrder() {
-        orderError = nil
+        clearOrderError()
         latestFill = nil
     }
 
@@ -244,7 +246,13 @@ final class TradingDesk {
             do {
                 let history = try await feed.history()
                 guard isCurrent(session) else { return }
-                guard !history.isEmpty else { throw MarketError.invalidPayload }
+                let now = timing.now()
+                let latestAllowed = now.addingTimeInterval(5)
+                guard let newest = history.map(\.date).max(),
+                      newest >= now.addingTimeInterval(-2 * Candle.interval),
+                      history.allSatisfy({ $0.date <= latestAllowed }) else {
+                    throw MarketError.invalidPayload
+                }
                 candleBook.replaceHistory(history)
                 candles = candleBook.candles
                 historyIssue = nil
@@ -268,7 +276,7 @@ final class TradingDesk {
     private func receive(_ tick: Quote, session: Int, attempt: Int) {
         guard isCurrent(session), attempt == streamAttempt, tick.pair == wallet.pair,
               tick.isFresh(at: timing.instant()), tick.hasRecentExchangeTime(at: timing.now()),
-              mark.map({ tick.feedDate > $0.date }) ?? true else { return }
+              mark.map({ tick.feedDate > $0.date || $0.date.timeIntervalSince(timing.now()) > 5 }) ?? true else { return }
         quote = tick
         mark = PortfolioMark(price: tick.price, date: tick.feedDate)
         connection = .live

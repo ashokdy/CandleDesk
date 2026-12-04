@@ -5,6 +5,7 @@ import TradingCore
 struct CandleChart: View {
     let candles: [Candle]
     let pair: MarketPair
+    let height: CGFloat
     @State private var selection: Date?
 
     private var selected: Candle? {
@@ -48,7 +49,7 @@ struct CandleChart: View {
                     BarMark(x: .value("Minute", candle.date),
                             yStart: .value("Body low", bottom),
                             yEnd: .value("Body high", max(top, bottom + minimumBody)),
-                            width: .fixed(3))
+                            width: .fixed(height > DeskStyle.compactChartHeight ? 5 : 3))
                         .foregroundStyle(color)
                 }
                 if let selected {
@@ -72,10 +73,14 @@ struct CandleChart: View {
                 }
             }
             .accessibilityLabel("\(pair.base) candlestick chart")
-            .frame(height: DeskStyle.chartHeight)
+            .frame(height: height)
             if let selected {
-                Text("\(selected.date.formatted(date: .omitted, time: .shortened)) · Open \(selected.open.priceText(pair.quote)) · Close \(selected.close.priceText(pair.quote))")
-                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(selected.date.formatted(date: .omitted, time: .shortened))
+                    Text("Open \(selected.open.priceText(pair.quote)) · Close \(selected.close.priceText(pair.quote))")
+                    Text("High \(selected.high.priceText(pair.quote)) · Low \(selected.low.priceText(pair.quote))")
+                }
+                .font(.caption2.monospaced()).foregroundStyle(.secondary)
             }
         }
     }

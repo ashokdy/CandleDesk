@@ -3,6 +3,7 @@ import Testing
 @testable import TradingCore
 
 private let candleID: Int64 = 1_680_000_000_000
+private let candleDate = Date(timeIntervalSince1970: Double(candleID) / 1_000)
 
 private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
                    received: ContinuousClock.Instant = .now) throws -> Quote {
@@ -16,13 +17,13 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let tick = try quote(received: time)
     let initial = Wallet()
     let buy = try TradingEngine.execute(.buy, quantity: Decimal(string: "0.12345678")!, wallet: initial,
-                                        quote: tick, now: time, date: .now, id: UUID())
+                                        quote: tick, now: time, date: candleDate, id: UUID())
     #expect(buy.wallet.usd == Decimal(string: "3827.161"))
     #expect(buy.wallet.value(at: tick.price) == 10_000)
     #expect(buy.fill.price == tick.price)
     #expect(buy.fill.quoteDate == tick.feedDate)
     let sell = try TradingEngine.execute(.sell, quantity: buy.wallet.btc, wallet: buy.wallet,
-                                         quote: tick, now: time, date: .now, id: UUID())
+                                         quote: tick, now: time, date: candleDate, id: UUID())
     #expect(sell.wallet == initial)
 }
 
@@ -31,7 +32,7 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let sell = try TradingEngine.execute(.sell, quantity: Decimal(string: "0.1")!,
                                          wallet: Wallet(usd: 5_000, btc: Decimal(string: "0.1")!),
                                          quote: quote(price: 52_100, received: time),
-                                         now: time, date: .now, id: UUID())
+                                         now: time, date: candleDate, id: UUID())
     #expect(sell.wallet == Wallet(usd: 10_210, btc: 0))
     #expect(sell.fill.total == 5_210)
 }
@@ -41,11 +42,11 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let tick = try quote(received: time)
     #expect(throws: TradingError.staleQuote) {
         try TradingEngine.execute(.buy, quantity: 1, wallet: Wallet(), quote: tick,
-                                  now: time.advanced(by: .seconds(10)), date: .now, id: UUID())
+                                  now: time.advanced(by: .seconds(10)), date: candleDate, id: UUID())
     }
     #expect(throws: TradingError.staleQuote) {
         try TradingEngine.execute(.buy, quantity: 1, wallet: Wallet(), quote: nil,
-                                  now: time, date: .now, id: UUID())
+                                  now: time, date: candleDate, id: UUID())
     }
 }
 
@@ -60,7 +61,7 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     for (side, quantity, error) in cases {
         #expect(throws: error) {
             try TradingEngine.execute(side, quantity: quantity, wallet: Wallet(), quote: tick,
-                                      now: time, date: .now, id: UUID())
+                                      now: time, date: candleDate, id: UUID())
         }
     }
 }
@@ -68,7 +69,7 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
 @Test func exactBalanceMayBeSpent() throws {
     let time = ContinuousClock.now
     let buy = try TradingEngine.execute(.buy, quantity: Decimal(string: "0.2")!, wallet: Wallet(),
-                                        quote: quote(received: time), now: time, date: .now, id: UUID())
+                                        quote: quote(received: time), now: time, date: candleDate, id: UUID())
     #expect(buy.wallet.usd == 0)
 }
 
@@ -145,7 +146,7 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let wallet = Wallet()
     let amount = try #require(BitcoinQuantity.maximum(for: .buy, wallet: wallet, quote: tick))
     let order = try TradingEngine.execute(.buy, quantity: amount, wallet: wallet, quote: tick,
-                                          now: time, date: .now, id: UUID())
+                                          now: time, date: candleDate, id: UUID())
     #expect(order.wallet.usd >= 0)
     #expect(order.wallet.usd < tick.price * Decimal(string: "0.00000001")!)
 }
@@ -215,18 +216,18 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let bitcoin = try quote(price: 50_000, received: now)
     #expect(throws: TradingError.marketMismatch) {
         try TradingEngine.execute(.buy, quantity: 1, wallet: wallet, quote: bitcoin,
-                                  now: now, date: .now, id: UUID())
+                                  now: now, date: candleDate, id: UUID())
     }
     let candle = try Candle(id: candleID, open: 2_000, high: 2_000, low: 2_000, close: 2_000)
     let ether = Quote(candle: candle, eventTime: candleID + 1, received: now, pair: pair)
     let result = try TradingEngine.execute(.buy, quantity: 1, wallet: wallet, quote: ether,
-                                           now: now, date: .now, id: UUID())
+                                           now: now, date: candleDate, id: UUID())
     #expect(result.wallet.balance(for: "ETH") == 1)
     #expect(result.wallet.balance(for: "USD") == 8_000)
     #expect(result.fill.pair == pair)
     #expect(throws: TradingError.invalidQuantity) {
         try TradingEngine.execute(.buy, quantity: Decimal(string: "0.001")!, wallet: wallet,
-                                  quote: ether, now: now, date: .now, id: UUID(),
+                                  quote: ether, now: now, date: candleDate, id: UUID(),
                                   rules: MarketRules(quantityScale: 2))
     }
 }
@@ -301,4 +302,33 @@ private final class StubHTTP: URLProtocol, @unchecked Sendable {
     #expect(rules.acceptsQuantityInput("0,25", locale: Locale(identifier: "de_DE")))
     #expect(rules.acceptsQuantityInput("٠٫٢٥", locale: Locale(identifier: "ar_EG")))
     #expect(!MarketRules(quantityScale: 0).acceptsQuantityInput("1.", locale: english))
+}
+
+@Test func engineRejectsRecentlyReceivedButOldOrIncoherentExchangeQuotes() throws {
+    let now = ContinuousClock.now
+    let tick = try quote(received: now)
+    let stale = tick.feedDate.addingTimeInterval(11)
+    #expect(throws: TradingError.staleQuote) {
+        try TradingEngine.execute(.buy, quantity: 0.01, wallet: Wallet(), quote: tick,
+                                  now: now, date: stale, id: UUID())
+    }
+    let wrongMinute = Quote(candle: tick.candle, eventTime: candleID + 120_000, received: now)
+    #expect(!wrongMinute.hasRecentExchangeTime(at: wrongMinute.feedDate))
+    #expect(throws: TradingError.staleQuote) {
+        try TradingEngine.execute(.buy, quantity: 0.01, wallet: Wallet(), quote: wrongMinute,
+                                  now: now, date: wrongMinute.feedDate, id: UUID())
+    }
+}
+
+@Test func invalidWalletCannotProduceAnOrderOrMaximum() throws {
+    let now = ContinuousClock.now
+    let tick = try quote(received: now)
+    for wallet in [Wallet(usd: -1), Wallet(btc: -1), Wallet(usd: .nan)] {
+        #expect(MarketRules.standard.maximum(for: .buy, wallet: wallet, quote: tick) == nil)
+        #expect(MarketRules.standard.maximum(for: .sell, wallet: wallet, quote: tick) == nil)
+        #expect(throws: TradingError.invalidWallet) {
+            try TradingEngine.execute(.buy, quantity: 0.01, wallet: wallet, quote: tick,
+                                      now: now, date: tick.feedDate, id: UUID())
+        }
+    }
 }
