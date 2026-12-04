@@ -286,3 +286,19 @@ private final class StubHTTP: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {}
 }
+
+@Test func quantityEditingAllowsOnlyLocalizedDigitsAndSingleSeparator() {
+    let rules = MarketRules.standard
+    let english = Locale(identifier: "en_US")
+    for valid in ["", ".", "0.", ".25", "0.12345678", "123"] {
+        #expect(rules.acceptsQuantityInput(valid, locale: english))
+    }
+    for invalid in ["a", "1a2", "1.2.3", "-1", "+1", "1e2", "1,000", "0.123456789", " 1", "¹"] {
+        #expect(!rules.acceptsQuantityInput(invalid, locale: english))
+    }
+    #expect(rules.parse(".", locale: english) == nil)
+    #expect(rules.parse(".25", locale: english) == Decimal(string: "0.25"))
+    #expect(rules.acceptsQuantityInput("0,25", locale: Locale(identifier: "de_DE")))
+    #expect(rules.acceptsQuantityInput("٠٫٢٥", locale: Locale(identifier: "ar_EG")))
+    #expect(!MarketRules(quantityScale: 0).acceptsQuantityInput("1.", locale: english))
+}

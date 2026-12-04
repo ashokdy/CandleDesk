@@ -4,7 +4,15 @@ import TradingCore
 @main
 struct CandleDeskApp: App {
     var body: some Scene {
+        #if os(macOS)
+        Window("CandleDesk", id: "desk") {
+            DeskRoot()
+                .frame(minWidth: 360, minHeight: 420)
+        }
+        .defaultSize(width: 700, height: 800)
+        #else
         WindowGroup { DeskRoot() }
+        #endif
     }
 }
 

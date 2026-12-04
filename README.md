@@ -1,10 +1,10 @@
 # CandleDesk
 
-CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an interactive, one-minute candlestick chart with a local $10,000 USD practice wallet and an auditable trade history.
+CandleDesk is a native iOS, iPadOS and macOS paper-trading simulator for Bitcoin. It combines an interactive, one-minute candlestick chart with a local $10,000 USD practice wallet and an auditable trade history.
 
 ## Build and run
 
-- Use Xcode 16 or later with an iOS 17+ simulator or device. Open `CandleDesk.xcodeproj`, select the **CandleDesk** scheme and your destination, then run. On a physical device, select your signing team in Signing & Capabilities.
+- Use Xcode 16 or later with an iOS/iPadOS 17+ simulator or device, or a Mac running macOS 14+. Open `CandleDesk.xcodeproj`, select the **CandleDesk** scheme and your destination, then run. On a physical device, select your signing team in Signing & Capabilities.
 - Run `swift test` from the repository root on macOS 14 or later. The tests use fixtures and a temporary local database.
 - A network connection to Binance’s public market-data hosts is required for live quotes. The project has zero third-party dependencies and needs no API keys.
 
@@ -60,7 +60,7 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 - **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
 - **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate or invalid frames keep arriving. The desk reconnects with shared capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
 - **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
-- **Simulation.** Orders accept up to eight BTC decimal places. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
+- **Simulation.** Orders accept up to eight BTC decimal places. The order field uses a decimal keyboard on iOS/iPadOS and validates typed or pasted input on every platform using the current locale. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
 
 ## Verification
 

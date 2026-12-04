@@ -192,7 +192,6 @@ struct DeskView: View {
                 .frame(maxWidth: .infinity, minHeight: 190)
             } else {
                 CandleChart(candles: desk.candles, pair: desk.wallet.pair)
-                    .frame(height: 190)
                 if desk.historyUnavailable {
                     Text(historyStatus)
                         .font(.caption).foregroundStyle(.secondary)
@@ -251,6 +250,9 @@ struct DeskView: View {
     ) -> some View {
         NavigationStack {
             content()
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 360)
+                #endif
                 .navigationTitle(title)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {

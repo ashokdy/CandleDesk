@@ -72,6 +72,7 @@ struct CandleChart: View {
                 }
             }
             .accessibilityLabel("\(pair.base) candlestick chart")
+            .frame(height: 190)
             if let selected {
                 Text("\(selected.date.formatted(date: .omitted, time: .shortened)) · Open \(selected.open.priceText(pair.quote)) · Close \(selected.close.priceText(pair.quote))")
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)

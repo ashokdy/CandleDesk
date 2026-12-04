@@ -18,8 +18,16 @@ struct OrderTicket: View {
                     HStack {
                         TextField("\(desk.wallet.pair.base) amount", text: $input, prompt: Text("0.00000000"))
                             .accessibilityIdentifier("order.quantity")
+                            #if os(iOS)
                             .keyboardType(.decimalPad)
+                            #endif
                             .focused($editing)
+                            .onSubmit { editing = false }
+                            .onChange(of: input) { oldValue, newValue in
+                                if !desk.rules.acceptsQuantityInput(newValue, locale: locale) {
+                                    input = oldValue
+                                }
+                            }
                             .monospacedDigit()
                         Button("Max", action: setMaximum).buttonStyle(.borderless)
                     }
@@ -56,19 +64,23 @@ struct OrderTicket: View {
                 }
             }
             .navigationTitle("\(side == .buy ? "Buy" : "Sell") \(desk.wallet.pair.base == "BTC" ? "Bitcoin" : desk.wallet.pair.base)")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .tint(DeskStyle.mint)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { editing = false }
                         .accessibilityIdentifier("order.keyboardDone")
                 }
             }
         }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 330)
+        #endif
     }
 
     private func setMaximum() {

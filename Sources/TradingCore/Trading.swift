@@ -215,16 +215,21 @@ public struct MarketRules: Sendable {
 
     private var step: Decimal { Decimal(sign: .plus, exponent: -quantityScale, significand: 1) }
 
-    public func parse(_ input: String, locale: Locale) -> Decimal? {
+    /// Allows incomplete editing states (empty text or a decimal separator).
+    /// Rejects invalid edits instead of silently changing a pasted order amount.
+    public func acceptsQuantityInput(_ input: String, locale: Locale) -> Bool {
         let separator = locale.decimalSeparator ?? "."
-        let parts = input.trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: separator)
+        let parts = input.components(separatedBy: separator)
         guard parts.count <= 2, parts[0].count <= 24,
-              parts.count == 1 || parts[1].count <= quantityScale else { return nil }
+              parts.count == 1 || (quantityScale > 0 && parts[1].count <= quantityScale) else { return false }
+        return parts.joined().unicodeScalars.allSatisfy { $0.properties.numericType == .decimal }
+    }
 
-        let digits = parts.joined()
-        guard !digits.isEmpty,
-              digits.unicodeScalars.allSatisfy({ $0.properties.numericType == .decimal }) else { return nil }
+    public func parse(_ input: String, locale: Locale) -> Decimal? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard acceptsQuantityInput(trimmed, locale: locale) else { return nil }
+        let parts = trimmed.components(separatedBy: locale.decimalSeparator ?? ".")
+        guard !parts.joined().isEmpty else { return nil }
         let normalized = parts.map { $0.compactMap(\.wholeNumberValue).map(String.init).joined() }
         return Decimal(string: normalized.joined(separator: "."), locale: Locale(identifier: "en_US_POSIX"))
     }
