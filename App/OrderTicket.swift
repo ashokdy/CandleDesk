@@ -17,6 +17,7 @@ struct OrderTicket: View {
                 Section("Amount") {
                     HStack {
                         TextField("BTC amount", text: $input, prompt: Text("0.00000000"))
+                            .accessibilityIdentifier("order.quantity")
                             .keyboardType(.decimalPad)
                             .focused($editing)
                             .monospacedDigit()
@@ -64,6 +65,7 @@ struct OrderTicket: View {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { editing = false }
+                        .accessibilityIdentifier("order.keyboardDone")
                 }
             }
         }
