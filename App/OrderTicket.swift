@@ -63,7 +63,7 @@ struct OrderTicket: View {
                     Text("Fills use the latest streamed price when you place the order.")
                 }
             }
-            .navigationTitle("\(side == .buy ? "Buy" : "Sell") \(desk.wallet.pair.base == "BTC" ? "Bitcoin" : desk.wallet.pair.base)")
+            .navigationTitle("\(side == .buy ? "Buy" : "Sell") \(desk.wallet.pair.baseDisplayName)")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

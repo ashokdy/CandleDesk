@@ -232,3 +232,43 @@ private actor RecordedDelays {
         try SwiftDataTradingStore(url: url)
     }
 }
+
+@MainActor
+@Test func cancelledMarketSessionReleasesDeskEvenWhenFeedRetainsCallback() async throws {
+    let candle = try Candle(id: 1_680_000_000_000, open: 50_000, high: 50_000, low: 50_000, close: 50_000)
+    let feed = RetainingFeed(candle: candle)
+    var desk: TradingDesk? = try TradingDesk(store: FailingOrderStore(), feed: feed,
+                                             timing: .init(now: { candle.date }))
+    weak var releasedDesk = desk
+    let session = Task { [desk] in await desk?.followMarket() }
+    defer { session.cancel() }
+
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while desk?.isLive != true, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(desk?.isLive == true)
+    session.cancel()
+    await session.value
+    #expect(desk?.liveQuote == nil)
+
+    desk = nil
+    #expect(await feed.hasCallback)
+    #expect(releasedDesk == nil)
+}
+
+private actor RetainingFeed: MarketFeed {
+    let candle: Candle
+    private var callback: (@Sendable (Quote) async -> Void)?
+    var hasCallback: Bool { callback != nil }
+
+    init(candle: Candle) { self.candle = candle }
+
+    func history() async throws -> [Candle] { [candle] }
+
+    func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws {
+        callback = onQuote
+        await onQuote(Quote(candle: candle, eventTime: candle.id + 1, received: .now))
+        try await Task.sleep(for: .seconds(60))
+    }
+}

@@ -6,6 +6,13 @@ enum DeskStyle {
     static let panel = Color(red: 0.084, green: 0.117, blue: 0.151)
     static let mint = Color(red: 0.40, green: 0.95, blue: 0.76)
     static let coral = Color(red: 1.0, green: 0.53, blue: 0.51)
+    static let contentMaxWidth: CGFloat = 650
+    static let chartHeight: CGFloat = 190
+    static let panelCornerRadius: CGFloat = 20
+}
+
+extension MarketPair {
+    var baseDisplayName: String { base == "BTC" ? "Bitcoin" : base }
 }
 
 extension Decimal {
@@ -64,7 +71,7 @@ struct DeskView: View {
                 activity
             }
             .padding(20)
-            .frame(maxWidth: 650)
+            .frame(maxWidth: DeskStyle.contentMaxWidth)
             .frame(maxWidth: .infinity)
         }
         .background(DeskStyle.background.ignoresSafeArea())
@@ -140,12 +147,12 @@ struct DeskView: View {
             }
         }
         .padding(18)
-        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: DeskStyle.panelCornerRadius))
     }
 
     private var cashBalance: some View { balance("\(desk.wallet.pair.quote) cash", desk.wallet.quoteBalance.priceText(desk.wallet.pair.quote)) }
     private var bitcoinBalance: some View {
-        balance(desk.wallet.pair.base == "BTC" ? "Bitcoin" : desk.wallet.pair.base, "\(desk.wallet.baseBalance.quantityText(scale: desk.rules.quantityScale)) \(desk.wallet.pair.base)")
+        balance(desk.wallet.pair.baseDisplayName, "\(desk.wallet.baseBalance.quantityText(scale: desk.rules.quantityScale)) \(desk.wallet.pair.base)")
             .accessibilityIdentifier("wallet.bitcoin")
     }
 
@@ -189,7 +196,7 @@ struct DeskView: View {
                          ? historyStatus : "Loading market history…")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 190)
+                .frame(maxWidth: .infinity, minHeight: DeskStyle.chartHeight)
             } else {
                 CandleChart(candles: desk.candles, pair: desk.wallet.pair)
                 if desk.historyUnavailable {
@@ -201,7 +208,7 @@ struct DeskView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16)
-        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: DeskStyle.panelCornerRadius))
     }
 
     private var historyStatus: String {
@@ -236,7 +243,7 @@ struct DeskView: View {
             }
         }
         .padding(16)
-        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+        .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: DeskStyle.panelCornerRadius))
     }
 
     private var ledger: some View {
@@ -289,7 +296,7 @@ struct DeskView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .frame(maxWidth: 650)
+            .frame(maxWidth: DeskStyle.contentMaxWidth)
             .frame(maxWidth: .infinity)
             .background(.regularMaterial)
         }

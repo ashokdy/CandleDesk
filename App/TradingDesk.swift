@@ -106,9 +106,7 @@ final class TradingDesk {
                 let delay = timing.instant().duration(to: retryAt)
                 if delay > .zero {
                     connection = .rateLimited
-                    do { try await timing.sleep(delay) }
-                    catch { return }
-                    guard isCurrent(session) else { return }
+                    guard await waitForRetry(delay, session: session) else { return }
                 }
                 streamRetryAt = nil
             }
@@ -125,8 +123,7 @@ final class TradingDesk {
                 streamRetryAt = timing.instant().advanced(by: delay)
                 continue
             }
-            do { try await timing.sleep(retryPolicy.delay(failures: failures, jitter: timing.jitter())) }
-            catch { return }
+            guard await waitForRetry(retryPolicy.delay(failures: failures, jitter: timing.jitter()), session: session) else { return }
         }
     }
 
@@ -183,6 +180,16 @@ final class TradingDesk {
         session == marketSession && !Task.isCancelled
     }
 
+    /// Waits without blocking the main actor, and prevents a superseded session from retrying.
+    private func waitForRetry(_ delay: Duration, session: Int) async -> Bool {
+        do {
+            try await timing.sleep(delay)
+            return isCurrent(session)
+        } catch {
+            return false
+        }
+    }
+
     func prepareOrder() {
         orderError = nil
         latestFill = nil
@@ -230,9 +237,7 @@ final class TradingDesk {
             if let retryAt = historyRetryAt {
                 let delay = timing.instant().duration(to: retryAt)
                 if delay > .zero {
-                    do { try await timing.sleep(delay) }
-                    catch { return }
-                    guard isCurrent(session) else { return }
+                    guard await waitForRetry(delay, session: session) else { return }
                 }
                 historyRetryAt = nil
             }
@@ -255,8 +260,7 @@ final class TradingDesk {
                     historyRetryAt = timing.instant().advanced(by: delay)
                     continue
                 }
-                do { try await timing.sleep(retryPolicy.delay(failures: failures, jitter: timing.jitter())) }
-                catch { return }
+                guard await waitForRetry(retryPolicy.delay(failures: failures, jitter: timing.jitter()), session: session) else { return }
             }
         }
     }

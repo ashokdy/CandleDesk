@@ -16,8 +16,8 @@ struct CandleChart: View {
     }
 
     private var priceDomain: ClosedRange<Double> {
-        let low = candles.map { number($0.low) }.min() ?? 0
-        let high = candles.map { number($0.high) }.max() ?? 1
+        let low = candles.lazy.map { number($0.low) }.min() ?? 0
+        let high = candles.lazy.map { number($0.high) }.max() ?? 1
         let padding = max((high - low) * 0.08, 0.01)
         return (low - padding)...(high + padding)
     }
@@ -72,7 +72,7 @@ struct CandleChart: View {
                 }
             }
             .accessibilityLabel("\(pair.base) candlestick chart")
-            .frame(height: 190)
+            .frame(height: DeskStyle.chartHeight)
             if let selected {
                 Text("\(selected.date.formatted(date: .omitted, time: .shortened)) · Open \(selected.open.priceText(pair.quote)) · Close \(selected.close.priceText(pair.quote))")
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)

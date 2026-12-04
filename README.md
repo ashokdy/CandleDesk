@@ -18,6 +18,21 @@ CandleDesk is a native iOS, iPadOS and macOS paper-trading simulator for Bitcoin
 
 ## Architecture
 
+CandleDesk uses **modular MVVM** with protocol-based dependency injection. SwiftUI observes the main-actor view model; market data, persistence and pure trading calculations remain separate from presentation. The app has no third-party dependencies.
+
+```mermaid
+flowchart TD
+    Views["SwiftUI views"] --> Desk["TradingDesk (@Observable, @MainActor)"]
+    Desk --> Engine["TradingEngine / MarketRules"]
+    Desk --> Book["CandleBook"]
+    Desk --> Feed["MarketFeed protocol"]
+    Desk --> Store["TradingStore protocol"]
+    Feed --> Binance["BinanceFeed"]
+    Binance --> HTTP["HTTPClient"]
+    Binance --> WS["WebSocketClient"]
+    Store --> DB["SwiftDataTradingStore"]
+```
+
 | Component | Responsibility |
 | --- | --- |
 | `TradingEngine` | Pure order execution. Validates the market, quote and size, computes both wallet changes with `Decimal`, and returns a fill without I/O. |
@@ -42,7 +57,7 @@ let status = try await client.send(StatusRequest())
 
 **WebSocket streams.** Implement [`WebSocketRequest`](Sources/TradingCore/Networking/WebSocketClient.swift) with the URL and event decoder. Override the optional subscription message, timeout or handshake validator if required. The common client owns the connection, frame reception and cancellation. The provider decides whether a message is useful enough to keep the connection alive.
 
-**Market data providers.** Implement `MarketFeed` using these transports, adapt responses into the domain's one-minute candles and timestamped quotes, and report the market pair. Inject the adapter in [`CandleDeskApp.makeDesk()`](App/CandleDeskApp.swift). Binance's configuration, REST endpoint and stream definitions are under [MarketData/Binance](Sources/TradingCore/MarketData/Binance).
+**Market data providers.** Implement `MarketFeed` using these transports, adapt responses into the domain's one-minute candles and timestamped quotes, and report the market pair. Inject the adapter in [`DeskRoot.makeDesk()`](App/CandleDeskApp.swift). Binance's configuration, REST endpoint and stream definitions are under [MarketData/Binance](Sources/TradingCore/MarketData/Binance).
 
 **Trading markets.** The engine operates on a pair-scoped wallet with base and quote balances, uses configurable quantity precision, and rejects a quote for another pair. Each fill records its pair. For example, an ETH/USD practice market can use `BinanceConfiguration(pair: MarketPair(base: "ETH", quote: "USD"), symbol: "ETHUSDT")`, an ETH/USD initial wallet and a separate database URL. The default app still opens BTC/USD with $10,000 and 0 BTC. Shared multi-asset wallets, market switching, and FX conversion are future product features.
 
@@ -56,17 +71,26 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 
 ### Market connectivity and valuation
 
-- **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The interface displays USD as requested in the brief. Portfolio equity is `USD cash + BTC × mark`.
+- **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The practice wallet and UI use USD denominations, with BTC/USDT prices treated as USD at an assumed 1:1 USDT/USD rate. No FX conversion or stablecoin depeg adjustment is performed. Portfolio equity is `USD cash + BTC × mark`.
 - **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
 - **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate or invalid frames keep arriving. The desk reconnects with shared capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
 - **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
 - **Simulation.** Orders accept up to eight BTC decimal places. The order field uses a decimal keyboard on iOS/iPadOS and validates typed or pasted input on every platform using the current locale. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
 
+## Design decisions and trade-offs
+
+- **Financial precision:** `Decimal` is used for order quantities, balances and fills. Conversion to `Double` is limited to chart rendering.
+- **Concurrency and lifecycle:** SwiftUI owns the market task. Structured child tasks handle history and WebSocket reception, socket cancellation closes the transport, and weak callback captures avoid retaining the desk. Session identifiers reject late callbacks from obsolete connections.
+- **Memory and persistence:** Candle history is bounded to 60 minutes. The complete local trade ledger is loaded in memory for this small assessment; larger datasets would benefit from paginated storage queries. Synchronous main-actor saves keep fill publication and persistence ordered; a larger production application could move storage to a dedicated actor with an explicit transaction boundary.
+- **Scope:** This is a local paper-trading simulator, not a real brokerage or exchange integration. Real order execution, multi-asset portfolios, fees and FX conversion are not implemented.
+
 ## Verification
 
-The test suite covers exact-price execution, balance conservation, changing-price exits, localized BTC input, maximum buy size, insufficient balances, quote expiration, app suspension, candle reconciliation, strict Binance decoding, database restoration, and a rejected order write. The runtime tests compile the same orchestration and persistence sources used by the iOS app.
+The test suite covers exact-price execution, balance conservation, changing-price exits, localized BTC input, maximum buy size, insufficient balances, quote expiration, app suspension, candle reconciliation, strict Binance decoding, database restoration, a rejected order write, and release of the view model after a cancelled market session even when a feed retains its callback. The runtime tests compile the same orchestration and persistence sources used by the app.
 
-Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. For distribution, select the Apple signing team and archive the Release scheme.
+Before release, run the walkthrough on a device on the intended network. Verify the live feed, a disconnect and recovery, and persistence across a relaunch. On iPad and macOS, also verify layout resizing and hardware keyboard input. Runtime memory usage and dirty memory require profiling with Instruments (Allocations, Leaks and VM Tracker); passing unit tests alone does not establish the absence of memory leaks.
+
+For distribution, select the Apple signing team and archive the Release scheme.
 
 [Binance public market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only) · [Binance Spot WebSocket streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams)
 
@@ -80,4 +104,4 @@ Before release, run the walkthrough on a device on the intended network. Verify 
 | Duplicate, delayed, or future-dated quotes | Ignores the event. Trade eligibility requires a recent exchange timestamp and a recent monotonic receipt time. The exchange time check allows up to five seconds of clock skew ahead of the device. |
 | Callback from a closed connection | Ignores the callback, even if a new connection is already running. |
 
-The shared Xcode scheme includes a UI test that buys BTC using a debug-only feed, relaunches, and checks the balance and ledger. Run it with **Product → Test** on an iOS simulator. GitHub Actions runs the Swift tests, builds the iOS Release app, and compiles the simulator UI test target.
+The shared Xcode scheme includes a UI test that buys BTC using a debug-only feed, relaunches, and checks the balance and ledger. Run it with **Product → Test** on an iOS simulator. GitHub Actions runs the Swift tests, builds the iOS and native macOS Release apps, and compiles the simulator UI test target. The CI workflow does not execute the UI test; run it separately on a simulator with the shared scheme.
