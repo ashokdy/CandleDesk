@@ -22,6 +22,7 @@ struct OrderTicket: View {
                             .keyboardType(.decimalPad)
                             #endif
                             .focused($editing)
+                            .submitLabel(.done)
                             .onSubmit { editing = false }
                             .onChange(of: input) { oldValue, newValue in
                                 if !desk.rules.acceptsQuantityInput(newValue, locale: locale) {
@@ -83,16 +84,13 @@ struct OrderTicket: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(editing ? "Done" : "Close") {
-                        if editing {
-                            editing = false
-                        } else {
-                            dismiss()
-                        }
-                    }
-                    .accessibilityIdentifier(editing ? "order.keyboardDone" : "order.close")
+                #if os(iOS)
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { editing = false }
+                        .accessibilityIdentifier("order.keyboardDone")
                 }
+                #endif
             }
         }
         #if os(macOS)

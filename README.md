@@ -92,9 +92,9 @@ Before release, run the walkthrough on a device on the intended network. Verify 
 
 | Platform | Manual checks |
 | --- | --- |
-| iPhone | Small and large screens, portrait and landscape, decimal keyboard, Done/Close, invalid paste, Dynamic Type and VoiceOver, three-row preview and full ledger. |
-| iPad | Portrait/landscape, narrow and wide multitasking windows, hardware keyboard and pointer, chart selection, ten-row preview at regular width, sheet and receipt dismissal. |
-| macOS | Minimum and expanded window sizes, keyboard navigation, trackpad/mouse chart selection, scrollable order form and ledger, background/foreground reconnection. |
+| iPhone | Small and large screens, portrait and landscape, decimal keyboard and keyboard Done, Cancel, invalid paste, Dynamic Type and VoiceOver, three-row preview and full ledger. |
+| iPad | Portrait/landscape, narrow and wide multitasking windows, hardware keyboard Return, keyboard Done, pointer, chart selection, ten-row preview at regular width, sheet and receipt dismissal. |
+| macOS | Minimum and expanded window sizes, keyboard navigation and Return, trackpad/mouse chart selection, scrollable order form and ledger, background/foreground reconnection. |
 | All | Zero holdings and exhausted cash, Max with a changing quote, duplicate taps, network loss while entering an order, low-storage save errors, fresh and stale market data, and force-quit/relaunch. |
 
 The app is designed for a single wallet window; enabling simultaneous independent wallet windows in future requires shared account state and centralized market-session ownership. Runtime memory usage and dirty memory require profiling with Instruments (Allocations, Leaks and VM Tracker); passing unit tests alone does not establish the absence of memory leaks.

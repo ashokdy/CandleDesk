@@ -1,71 +1,437 @@
 // !$*UTF8*$!
 {
- archiveVersion = 1; classes = {}; objectVersion = 60;
- objects = {
-  000000000000000000000108 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceConfiguration.swift; sourceTree = "<group>";};
-  000000000000000000000109 = {isa = PBXBuildFile; fileRef = 000000000000000000000108;};
-  000000000000000000000106 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlineStream.swift; sourceTree = "<group>";};
-  000000000000000000000107 = {isa = PBXBuildFile; fileRef = 000000000000000000000106;};
-  000000000000000000000104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlinesRequest.swift; sourceTree = "<group>";};
-  000000000000000000000105 = {isa = PBXBuildFile; fileRef = 000000000000000000000104;};
-  000000000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/WebSocketClient.swift; sourceTree = "<group>";};
-  000000000000000000000103 = {isa = PBXBuildFile; fileRef = 000000000000000000000102;};
-  000000000000000000000100 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/HTTPClient.swift; sourceTree = "<group>";};
-  000000000000000000000101 = {isa = PBXBuildFile; fileRef = 000000000000000000000100;};
-  000000000000000000000061 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingFlowTests.swift; sourceTree = "<group>";};
-  000000000000000000000062 = {isa = PBXBuildFile; fileRef = 000000000000000000000061;};
-  000000000000000000000063 = {isa = PBXGroup; children = (000000000000000000000061, ); path = UITests; sourceTree = "<group>";};
-  000000000000000000000064 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = CandleDeskUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
-  000000000000000000000065 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000062, ); runOnlyForDeploymentPostprocessing = 0;};
-  000000000000000000000066 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000067; buildPhases = (000000000000000000000065, ); buildRules = (); dependencies = (00000000000000000000006A, ); name = CandleDeskUITests; productName = CandleDeskUITests; productReference = 000000000000000000000064; productType = "com.apple.product-type.bundle.ui-testing";};
-  000000000000000000000067 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000068, 000000000000000000000069, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
-  00000000000000000000006A = {isa = PBXTargetDependency; target = 000000000000000000000005; targetProxy = 00000000000000000000006B;};
-  00000000000000000000006B = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 000000000000000000000005; remoteInfo = CandleDesk;};
-  000000000000000000000068 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.UITests; TARGETED_DEVICE_FAMILY = "1,2"; TEST_TARGET_NAME = CandleDesk; CODE_SIGN_STYLE = Automatic; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";}; name = Debug;};
-  000000000000000000000069 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.UITests; TARGETED_DEVICE_FAMILY = "1,2"; TEST_TARGET_NAME = CandleDesk; CODE_SIGN_STYLE = Automatic; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";}; name = Release;};
-  000000000000000000000051 = {isa = PBXBuildFile; fileRef = 000000000000000000000050;};
-  000000000000000000000050 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
-  000000000000000000000048 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; GENERATE_INFOPLIST_FILE = YES; MACH_O_TYPE = staticlib; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.TradingCore; PRODUCT_NAME = TradingCore; SKIP_INSTALL = YES; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";}; name = Release;};
-  000000000000000000000047 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; GENERATE_INFOPLIST_FILE = YES; MACH_O_TYPE = staticlib; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.TradingCore; PRODUCT_NAME = TradingCore; SKIP_INSTALL = YES; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";}; name = Debug;};
-  000000000000000000000046 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000047, 000000000000000000000048, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-  000000000000000000000044 = {isa = PBXBuildFile; fileRef = 000000000000000000000042;};
-  000000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/Binance.swift; sourceTree = "<group>";};
-  000000000000000000000043 = {isa = PBXBuildFile; fileRef = 000000000000000000000041;};
-  000000000000000000000041 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trading.swift; sourceTree = "<group>";};
-  000000000000000000000040 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000109, 000000000000000000000107, 000000000000000000000105, 000000000000000000000103, 000000000000000000000101, 000000000000000000000043, 000000000000000000000044, ); runOnlyForDeploymentPostprocessing = 0;};
-  00000000000000000000003F = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000046; buildPhases = (000000000000000000000040, ); buildRules = (); dependencies = (); name = TradingCore; productName = TradingCore; productReference = 00000000000000000000003D; productType = "com.apple.product-type.framework";};
-  000000000000000000000049 = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 00000000000000000000003F; remoteInfo = TradingCore;};
-  00000000000000000000003E = {isa = PBXTargetDependency; target = 00000000000000000000003F; targetProxy = 000000000000000000000049;};
-  00000000000000000000003D = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TradingCore.framework; sourceTree = BUILT_PRODUCTS_DIR;};
-  00000000000000000000003C = {isa = PBXGroup; children = (000000000000000000000108, 000000000000000000000106, 000000000000000000000104, 000000000000000000000102, 000000000000000000000100, 000000000000000000000041, 000000000000000000000042, ); name = TradingCore; path = Sources/TradingCore; sourceTree = "<group>";};
-  000000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleChart.swift; sourceTree = "<group>";};
-  000000000000000000000014 = {isa = PBXBuildFile; fileRef = 000000000000000000000013;};
-  000000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleDeskApp.swift; sourceTree = "<group>";};
-  000000000000000000000016 = {isa = PBXBuildFile; fileRef = 000000000000000000000015;};
-  000000000000000000000017 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskView.swift; sourceTree = "<group>";};
-  000000000000000000000018 = {isa = PBXBuildFile; fileRef = 000000000000000000000017;};
-  000000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderTicket.swift; sourceTree = "<group>";};
-  00000000000000000000001A = {isa = PBXBuildFile; fileRef = 000000000000000000000019;};
-  00000000000000000000001B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingDesk.swift; sourceTree = "<group>";};
-  00000000000000000000001C = {isa = PBXBuildFile; fileRef = 00000000000000000000001B;};
-  00000000000000000000001D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingStore.swift; sourceTree = "<group>";};
-  00000000000000000000001E = {isa = PBXBuildFile; fileRef = 00000000000000000000001D;};
-  000000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CandleDesk.app; sourceTree = BUILT_PRODUCTS_DIR;};
-  00000000000000000000000C = {isa = PBXBuildFile; fileRef = 00000000000000000000003D;};
-  000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000050, 000000000000000000000013, 000000000000000000000015, 000000000000000000000017, 000000000000000000000019, 00000000000000000000001B, 00000000000000000000001D, ); path = App; sourceTree = "<group>";};
-  000000000000000000000004 = {isa = PBXGroup; children = (000000000000000000000006, 00000000000000000000003D, 000000000000000000000064, ); name = Products; sourceTree = "<group>";};
-  000000000000000000000002 = {isa = PBXGroup; children = (000000000000000000000003, 00000000000000000000003C, 000000000000000000000063, 000000000000000000000004, ); sourceTree = "<group>";};
-  000000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, ); runOnlyForDeploymentPostprocessing = 0;};
-  000000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000000C, ); runOnlyForDeploymentPostprocessing = 0;};
-  000000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000051, ); runOnlyForDeploymentPostprocessing = 0;};
-  000000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000E; buildPhases = (000000000000000000000007, 000000000000000000000008, 000000000000000000000009, ); buildRules = (); dependencies = (00000000000000000000003E, ); name = CandleDesk; productName = CandleDesk; productReference = 000000000000000000000006; productType = "com.apple.product-type.application";};
-  000000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700;}; buildConfigurationList = 00000000000000000000000D; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = 000000000000000000000002; productRefGroup = 000000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000005, 00000000000000000000003F, 000000000000000000000066, );};
-  00000000000000000000000D = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000F, 000000000000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-  00000000000000000000000F = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = auto; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MACOSX_DEPLOYMENT_TARGET = 14.0; SWIFT_VERSION = 6.0; ALWAYS_SEARCH_USER_PATHS = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; DEBUG_INFORMATION_FORMAT = dwarf;}; name = Debug;};
-  000000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = auto; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MACOSX_DEPLOYMENT_TARGET = 14.0; SWIFT_VERSION = 6.0; ALWAYS_SEARCH_USER_PATHS = NO; SWIFT_OPTIMIZATION_LEVEL = "-O"; SWIFT_COMPILATION_MODE = wholemodule;}; name = Release;};
-  00000000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000011, 000000000000000000000012, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-  000000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; PRODUCT_NAME = CandleDesk; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1;}; name = Debug;};
-  000000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; PRODUCT_NAME = CandleDesk; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1;}; name = Release;};
- };
- rootObject = 000000000000000000000001;
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00000000000000000000000C /* TradingCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003D /* TradingCore.framework */; };
+		000000000000000000000014 /* CandleChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000013 /* CandleChart.swift */; };
+		000000000000000000000016 /* CandleDeskApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* CandleDeskApp.swift */; };
+		000000000000000000000018 /* DeskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* DeskView.swift */; };
+		00000000000000000000001A /* OrderTicket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* OrderTicket.swift */; };
+		00000000000000000000001C /* TradingDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001B /* TradingDesk.swift */; };
+		00000000000000000000001E /* TradingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001D /* TradingStore.swift */; };
+		000000000000000000000043 /* Trading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* Trading.swift */; };
+		000000000000000000000044 /* MarketData/Binance/Binance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* MarketData/Binance/Binance.swift */; };
+		000000000000000000000051 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* Assets.xcassets */; };
+		000000000000000000000062 /* TradingFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000061 /* TradingFlowTests.swift */; };
+		000000000000000000000101 /* Networking/HTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000100 /* Networking/HTTPClient.swift */; };
+		000000000000000000000103 /* Networking/WebSocketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000102 /* Networking/WebSocketClient.swift */; };
+		000000000000000000000105 /* MarketData/Binance/BinanceKlinesRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000104 /* MarketData/Binance/BinanceKlinesRequest.swift */; };
+		000000000000000000000107 /* MarketData/Binance/BinanceKlineStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000106 /* MarketData/Binance/BinanceKlineStream.swift */; };
+		000000000000000000000109 /* MarketData/Binance/BinanceConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000108 /* MarketData/Binance/BinanceConfiguration.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000000000049 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 00000000000000000000003F;
+			remoteInfo = TradingCore;
+		};
+		00000000000000000000006B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000005;
+			remoteInfo = CandleDesk;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000006 /* CandleDesk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CandleDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000013 /* CandleChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleChart.swift; sourceTree = "<group>"; };
+		000000000000000000000015 /* CandleDeskApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleDeskApp.swift; sourceTree = "<group>"; };
+		000000000000000000000017 /* DeskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskView.swift; sourceTree = "<group>"; };
+		000000000000000000000019 /* OrderTicket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderTicket.swift; sourceTree = "<group>"; };
+		00000000000000000000001B /* TradingDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingDesk.swift; sourceTree = "<group>"; };
+		00000000000000000000001D /* TradingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingStore.swift; sourceTree = "<group>"; };
+		00000000000000000000003D /* TradingCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TradingCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000041 /* Trading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trading.swift; sourceTree = "<group>"; };
+		000000000000000000000042 /* MarketData/Binance/Binance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/Binance.swift; sourceTree = "<group>"; };
+		000000000000000000000050 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000061 /* TradingFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingFlowTests.swift; sourceTree = "<group>"; };
+		000000000000000000000064 /* CandleDeskUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = CandleDeskUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000100 /* Networking/HTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/HTTPClient.swift; sourceTree = "<group>"; };
+		000000000000000000000102 /* Networking/WebSocketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/WebSocketClient.swift; sourceTree = "<group>"; };
+		000000000000000000000104 /* MarketData/Binance/BinanceKlinesRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlinesRequest.swift; sourceTree = "<group>"; };
+		000000000000000000000106 /* MarketData/Binance/BinanceKlineStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlineStream.swift; sourceTree = "<group>"; };
+		000000000000000000000108 /* MarketData/Binance/BinanceConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceConfiguration.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00000000000000000000000C /* TradingCore.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000003 /* App */,
+				00000000000000000000003C /* TradingCore */,
+				000000000000000000000063 /* UITests */,
+				000000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000050 /* Assets.xcassets */,
+				000000000000000000000013 /* CandleChart.swift */,
+				000000000000000000000015 /* CandleDeskApp.swift */,
+				000000000000000000000017 /* DeskView.swift */,
+				000000000000000000000019 /* OrderTicket.swift */,
+				00000000000000000000001B /* TradingDesk.swift */,
+				00000000000000000000001D /* TradingStore.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000006 /* CandleDesk.app */,
+				00000000000000000000003D /* TradingCore.framework */,
+				000000000000000000000064 /* CandleDeskUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		00000000000000000000003C /* TradingCore */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000108 /* MarketData/Binance/BinanceConfiguration.swift */,
+				000000000000000000000106 /* MarketData/Binance/BinanceKlineStream.swift */,
+				000000000000000000000104 /* MarketData/Binance/BinanceKlinesRequest.swift */,
+				000000000000000000000102 /* Networking/WebSocketClient.swift */,
+				000000000000000000000100 /* Networking/HTTPClient.swift */,
+				000000000000000000000041 /* Trading.swift */,
+				000000000000000000000042 /* MarketData/Binance/Binance.swift */,
+			);
+			name = TradingCore;
+			path = Sources/TradingCore;
+			sourceTree = "<group>";
+		};
+		000000000000000000000063 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000061 /* TradingFlowTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000005 /* CandleDesk */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000000E /* Build configuration list for PBXNativeTarget "CandleDesk" */;
+			buildPhases = (
+				000000000000000000000007 /* Sources */,
+				000000000000000000000008 /* Frameworks */,
+				000000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00000000000000000000003E /* PBXTargetDependency */,
+			);
+			name = CandleDesk;
+			productName = CandleDesk;
+			productReference = 000000000000000000000006 /* CandleDesk.app */;
+			productType = "com.apple.product-type.application";
+		};
+		00000000000000000000003F /* TradingCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000046 /* Build configuration list for PBXNativeTarget "TradingCore" */;
+			buildPhases = (
+				000000000000000000000040 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TradingCore;
+			productName = TradingCore;
+			productReference = 00000000000000000000003D /* TradingCore.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		000000000000000000000066 /* CandleDeskUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000067 /* Build configuration list for PBXNativeTarget "CandleDeskUITests" */;
+			buildPhases = (
+				000000000000000000000065 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00000000000000000000006A /* PBXTargetDependency */,
+			);
+			name = CandleDeskUITests;
+			productName = CandleDeskUITests;
+			productReference = 000000000000000000000064 /* CandleDeskUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 00000000000000000000000D /* Build configuration list for PBXProject "CandleDesk" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000005 /* CandleDesk */,
+				00000000000000000000003F /* TradingCore */,
+				000000000000000000000066 /* CandleDeskUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000051 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000014 /* CandleChart.swift in Sources */,
+				000000000000000000000016 /* CandleDeskApp.swift in Sources */,
+				000000000000000000000018 /* DeskView.swift in Sources */,
+				00000000000000000000001A /* OrderTicket.swift in Sources */,
+				00000000000000000000001C /* TradingDesk.swift in Sources */,
+				00000000000000000000001E /* TradingStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000040 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000109 /* MarketData/Binance/BinanceConfiguration.swift in Sources */,
+				000000000000000000000107 /* MarketData/Binance/BinanceKlineStream.swift in Sources */,
+				000000000000000000000105 /* MarketData/Binance/BinanceKlinesRequest.swift in Sources */,
+				000000000000000000000103 /* Networking/WebSocketClient.swift in Sources */,
+				000000000000000000000101 /* Networking/HTTPClient.swift in Sources */,
+				000000000000000000000043 /* Trading.swift in Sources */,
+				000000000000000000000044 /* MarketData/Binance/Binance.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000065 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000062 /* TradingFlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		00000000000000000000003E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 00000000000000000000003F /* TradingCore */;
+			targetProxy = 000000000000000000000049 /* PBXContainerItemProxy */;
+		};
+		00000000000000000000006A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000005 /* CandleDesk */;
+			targetProxy = 00000000000000000000006B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		00000000000000000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = auto;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = auto;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		000000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk;
+				PRODUCT_NAME = CandleDesk;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk;
+				PRODUCT_NAME = CandleDesk;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		000000000000000000000047 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACH_O_TYPE = staticlib;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.TradingCore;
+				PRODUCT_NAME = TradingCore;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+			};
+			name = Debug;
+		};
+		000000000000000000000048 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACH_O_TYPE = staticlib;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.TradingCore;
+				PRODUCT_NAME = TradingCore;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+			};
+			name = Release;
+		};
+		000000000000000000000068 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CandleDesk;
+			};
+			name = Debug;
+		};
+		000000000000000000000069 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CandleDesk;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00000000000000000000000D /* Build configuration list for PBXProject "CandleDesk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00000000000000000000000F /* Debug */,
+				000000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00000000000000000000000E /* Build configuration list for PBXNativeTarget "CandleDesk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000011 /* Debug */,
+				000000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000046 /* Build configuration list for PBXNativeTarget "TradingCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000047 /* Debug */,
+				000000000000000000000048 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000067 /* Build configuration list for PBXNativeTarget "CandleDeskUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000068 /* Debug */,
+				000000000000000000000069 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
 }
