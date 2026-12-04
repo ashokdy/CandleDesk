@@ -7,14 +7,29 @@ public enum MarketError: Error, Equatable {
 /// Adapts one market to the app's normalized one-minute candle and quote model.
 public protocol MarketFeed: Sendable {
     var displayName: String { get }
+    var pair: MarketPair { get }
     func history() async throws -> [Candle]
     func stream(onQuote: @escaping @Sendable (Quote) async -> Void) async throws
 }
 
 public extension MarketFeed {
     var displayName: String { "Market data" }
+    var pair: MarketPair { .bitcoinUSD }
 }
 
+
+public struct MarketPair: Hashable, Codable, Sendable {
+    public let base: String
+    public let quote: String
+
+    public init(base: String, quote: String) {
+        self.base = base
+        self.quote = quote
+    }
+
+    public static let bitcoinUSD = Self(base: "BTC", quote: "USD")
+    public var isValid: Bool { !base.isEmpty && !quote.isEmpty && base != quote }
+}
 
 public struct Candle: Identifiable, Equatable, Sendable {
     static let intervalMilliseconds: Int64 = 60_000
@@ -42,13 +57,15 @@ public struct Candle: Identifiable, Equatable, Sendable {
 public struct Quote: Equatable, Sendable {
     public static let lifetime: Duration = .seconds(10)
     public let candle: Candle
+    public let pair: MarketPair
     public let eventTime: Int64
     public let received: ContinuousClock.Instant
 
     public var price: Decimal { candle.close }
     public var feedDate: Date { Date(timeIntervalSince1970: Double(eventTime) / 1_000) }
 
-    public init(candle: Candle, eventTime: Int64, received: ContinuousClock.Instant) {
+    public init(candle: Candle, eventTime: Int64, received: ContinuousClock.Instant, pair: MarketPair = .bitcoinUSD) {
+        self.pair = pair
         self.candle = candle
         self.eventTime = eventTime
         self.received = received
@@ -125,27 +142,43 @@ public enum Side: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 public struct Wallet: Equatable, Sendable {
-    public let usd: Decimal
-    public let btc: Decimal
+    public let pair: MarketPair
+    public let baseBalance: Decimal
+    public let quoteBalance: Decimal
 
-    public init(usd: Decimal = 10_000, btc: Decimal = 0) {
-        self.usd = usd
-        self.btc = btc
+    public init(pair: MarketPair, baseBalance: Decimal, quoteBalance: Decimal) {
+        self.pair = pair
+        self.baseBalance = baseBalance
+        self.quoteBalance = quoteBalance
     }
 
-    public func value(at mark: Decimal) -> Decimal { usd + btc * mark }
+    public init(usd: Decimal = 10_000, btc: Decimal = 0) {
+        self.init(pair: .bitcoinUSD, baseBalance: btc, quoteBalance: usd)
+    }
+
+    public func balance(for asset: String) -> Decimal {
+        if asset == pair.base { return baseBalance }
+        if asset == pair.quote { return quoteBalance }
+        return 0
+    }
+
+    public var usd: Decimal { balance(for: "USD") }
+    public var btc: Decimal { balance(for: "BTC") }
+    public func value(at mark: Decimal) -> Decimal { quoteBalance + baseBalance * mark }
 }
 
 public struct Fill: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let side: Side
+    public let pair: MarketPair
     public let quantity: Decimal
     public let price: Decimal
     public let total: Decimal
     public let date: Date
     public let quoteDate: Date
 
-    public init(id: UUID, side: Side, quantity: Decimal, price: Decimal, total: Decimal, date: Date, quoteDate: Date) {
+    public init(id: UUID, side: Side, quantity: Decimal, price: Decimal, total: Decimal, date: Date, quoteDate: Date, pair: MarketPair = .bitcoinUSD) {
+        self.pair = pair
         self.id = id
         self.side = side
         self.quantity = quantity
@@ -157,28 +190,37 @@ public struct Fill: Identifiable, Equatable, Sendable {
 }
 
 public enum TradingError: LocalizedError, Equatable {
-    case invalidQuantity, staleQuote, insufficientUSD, insufficientBTC
+    case invalidQuantity, staleQuote, marketMismatch, insufficientBalance(String)
+
+    public static let insufficientUSD = Self.insufficientBalance("USD")
+    public static let insufficientBTC = Self.insufficientBalance("BTC")
 
     public var errorDescription: String? {
         switch self {
-        case .invalidQuantity: "Enter a positive BTC amount with up to 8 decimal places."
+        case .invalidQuantity: "Enter a positive amount within the market quantity precision."
         case .staleQuote: "Wait for a fresh live price before placing an order."
-        case .insufficientUSD: "Your USD balance is too low for this order."
-        case .insufficientBTC: "Your BTC balance is too low for this order."
+        case .marketMismatch: "The quote belongs to a different trading market."
+        case .insufficientBalance(let asset): "Your \(asset) balance is too low for this order."
         }
     }
 }
 
-public enum BitcoinQuantity {
-    public static let scale = 8
-    private static let step = Decimal(sign: .plus, exponent: -scale, significand: 1)
+public struct MarketRules: Sendable {
+    public let quantityScale: Int
+    public init(quantityScale: Int = 8) {
+        precondition((0...18).contains(quantityScale))
+        self.quantityScale = quantityScale
+    }
+    public static let standard = Self()
 
-    public static func parse(_ input: String, locale: Locale) -> Decimal? {
+    private var step: Decimal { Decimal(sign: .plus, exponent: -quantityScale, significand: 1) }
+
+    public func parse(_ input: String, locale: Locale) -> Decimal? {
         let separator = locale.decimalSeparator ?? "."
         let parts = input.trimmingCharacters(in: .whitespacesAndNewlines)
             .components(separatedBy: separator)
         guard parts.count <= 2, parts[0].count <= 24,
-              parts.count == 1 || parts[1].count <= scale else { return nil }
+              parts.count == 1 || parts[1].count <= quantityScale else { return nil }
 
         let digits = parts.joined()
         guard !digits.isEmpty,
@@ -187,40 +229,51 @@ public enum BitcoinQuantity {
         return Decimal(string: normalized.joined(separator: "."), locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    public static func maximum(for side: Side, wallet: Wallet, quote: Quote?) -> Decimal? {
-        if side == .sell { return wallet.btc }
-        guard let quote else { return nil }
-        let amount = roundedDown(wallet.usd / quote.price)
-        return amount * quote.price > wallet.usd ? amount - step : amount
+    public func maximum(for side: Side, wallet: Wallet, quote: Quote?) -> Decimal? {
+        if side == .sell { return roundedDown(wallet.baseBalance) }
+        guard let quote, quote.pair == wallet.pair, wallet.pair.isValid else { return nil }
+        let amount = roundedDown(wallet.quoteBalance / quote.price)
+        return amount * quote.price > wallet.quoteBalance ? amount - step : amount
     }
 
-    static func roundedDown(_ quantity: Decimal) -> Decimal {
+    func roundedDown(_ quantity: Decimal) -> Decimal {
         var input = quantity
         var result = Decimal()
-        NSDecimalRound(&result, &input, scale, .down)
+        NSDecimalRound(&result, &input, quantityScale, .down)
         return result
+    }
+}
+
+public enum BitcoinQuantity {
+    public static let scale = MarketRules.standard.quantityScale
+    public static func parse(_ input: String, locale: Locale) -> Decimal? {
+        MarketRules.standard.parse(input, locale: locale)
+    }
+    public static func maximum(for side: Side, wallet: Wallet, quote: Quote?) -> Decimal? {
+        MarketRules.standard.maximum(for: side, wallet: wallet, quote: quote)
     }
 }
 
 public enum TradingEngine {
     public static func execute(
         _ side: Side, quantity: Decimal, wallet: Wallet, quote: Quote?,
-        now: ContinuousClock.Instant, date: Date, id: UUID
+        now: ContinuousClock.Instant, date: Date, id: UUID, rules: MarketRules = .standard
     ) throws -> (wallet: Wallet, fill: Fill) {
         guard let quote, quote.isFresh(at: now) else { throw TradingError.staleQuote }
-        guard !quantity.isNaN, quantity > 0, quantity == BitcoinQuantity.roundedDown(quantity) else {
+        guard quote.pair == wallet.pair, wallet.pair.isValid else { throw TradingError.marketMismatch }
+        guard !quantity.isNaN, quantity > 0, quantity == rules.roundedDown(quantity) else {
             throw TradingError.invalidQuantity
         }
-        if side == .sell, quantity > wallet.btc { throw TradingError.insufficientBTC }
+        if side == .sell, quantity > wallet.baseBalance { throw TradingError.insufficientBalance(wallet.pair.base) }
         let total = quantity * quote.price
         guard !total.isNaN, total > 0 else { throw TradingError.invalidQuantity }
-        if side == .buy, total > wallet.usd { throw TradingError.insufficientUSD }
+        if side == .buy, total > wallet.quoteBalance { throw TradingError.insufficientBalance(wallet.pair.quote) }
         let next = switch side {
-        case .buy: Wallet(usd: wallet.usd - total, btc: wallet.btc + quantity)
-        case .sell: Wallet(usd: wallet.usd + total, btc: wallet.btc - quantity)
+        case .buy: Wallet(pair: wallet.pair, baseBalance: wallet.baseBalance + quantity, quoteBalance: wallet.quoteBalance - total)
+        case .sell: Wallet(pair: wallet.pair, baseBalance: wallet.baseBalance - quantity, quoteBalance: wallet.quoteBalance + total)
         }
         return (next, Fill(id: id, side: side, quantity: quantity, price: quote.price,
-                           total: total, date: date, quoteDate: quote.feedDate))
+                           total: total, date: date, quoteDate: quote.feedDate, pair: wallet.pair))
     }
 
 }

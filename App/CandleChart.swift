@@ -4,6 +4,7 @@ import TradingCore
 
 struct CandleChart: View {
     let candles: [Candle]
+    let pair: MarketPair
     @State private var selection: Date?
 
     private var selected: Candle? {
@@ -67,12 +68,12 @@ struct CandleChart: View {
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
                     AxisGridLine().foregroundStyle(.white.opacity(0.10))
-                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: "USD").precision(.fractionLength(0...2)))
+                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: pair.quote).precision(.fractionLength(0...(pair.quote == "USD" ? 2 : 8))))
                 }
             }
-            .accessibilityLabel("Bitcoin candlestick chart")
+            .accessibilityLabel("\(pair.base) candlestick chart")
             if let selected {
-                Text("\(selected.date.formatted(date: .omitted, time: .shortened)) · Open \(selected.open.usdText) · Close \(selected.close.usdText)")
+                Text("\(selected.date.formatted(date: .omitted, time: .shortened)) · Open \(selected.open.priceText(pair.quote)) · Close \(selected.close.priceText(pair.quote))")
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)
             }
         }

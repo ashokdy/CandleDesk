@@ -15,6 +15,9 @@ protocol TradingStore {
 
 @Model
 final class AccountRecord {
+    // Legacy column names retain compatibility with the original BTC/USD database.
+    var baseAsset: String?
+    var quoteAsset: String?
     var usd: Decimal = 10_000
     var btc: Decimal = 0
     var markPrice: Decimal?
@@ -29,6 +32,8 @@ final class FillRecord {
     @Attribute(.unique) var id: UUID
     var sequence: Int
     var side: String
+    var baseAsset: String?
+    var quoteAsset: String?
     var quantity: Decimal
     var price: Decimal
     var total: Decimal
@@ -39,6 +44,8 @@ final class FillRecord {
         id = fill.id
         self.sequence = sequence
         side = fill.side.rawValue
+        baseAsset = fill.pair.base
+        quoteAsset = fill.pair.quote
         quantity = fill.quantity
         price = fill.price
         total = fill.total
@@ -49,7 +56,16 @@ final class FillRecord {
     func domainValue() throws -> Fill {
         guard let side = Side(rawValue: side) else { throw StoreError.invalidRecord }
         return Fill(id: id, side: side, quantity: quantity, price: price, total: total,
-                    date: date, quoteDate: quoteDate)
+                    date: date, quoteDate: quoteDate, pair: try storedPair(baseAsset, quoteAsset))
+    }
+}
+
+private func storedPair(_ base: String?, _ quote: String?) throws -> MarketPair {
+    switch (base, quote) {
+    case (nil, nil): .bitcoinUSD
+    case let (base?, quote?) where !base.isEmpty && !quote.isEmpty && base != quote:
+        MarketPair(base: base, quote: quote)
+    default: throw StoreError.invalidRecord
     }
 }
 
@@ -62,8 +78,11 @@ final class SwiftDataTradingStore: TradingStore {
     private let context: ModelContext
     private let account: AccountRecord
     private var sequence: Int = 0
+    private let pair: MarketPair
 
-    init(url: URL? = nil) throws {
+    init(url: URL? = nil, initialWallet: Wallet = Wallet()) throws {
+        pair = initialWallet.pair
+        guard pair.isValid, pair == .bitcoinUSD || url != nil else { throw StoreError.invalidRecord }
         let schema = Schema([AccountRecord.self, FillRecord.self])
         let configuration = if let url {
             ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
@@ -77,10 +96,16 @@ final class SwiftDataTradingStore: TradingStore {
         switch accounts.count {
         case 0:
             account = AccountRecord()
+            account.baseAsset = pair.base
+            account.quoteAsset = pair.quote
+            account.btc = initialWallet.baseBalance
+            account.usd = initialWallet.quoteBalance
+            account.portfolioValue = initialWallet.quoteBalance
             context.insert(account)
             try context.save()
         case 1:
             account = accounts[0]
+            guard try storedPair(account.baseAsset, account.quoteAsset) == pair else { throw StoreError.invalidRecord }
         default:
             throw StoreError.invalidRecord
         }
@@ -91,8 +116,9 @@ final class SwiftDataTradingStore: TradingStore {
         let fills = try rows.map { try $0.domainValue() }
         sequence = rows.last?.sequence ?? 0
 
-        let wallet = Wallet(usd: account.usd, btc: account.btc)
-        guard !wallet.usd.isNaN, !wallet.btc.isNaN, wallet.usd >= 0, wallet.btc >= 0 else {
+        guard fills.allSatisfy({ $0.pair == pair }) else { throw StoreError.invalidRecord }
+        let wallet = Wallet(pair: pair, baseBalance: account.btc, quoteBalance: account.usd)
+        guard !wallet.quoteBalance.isNaN, !wallet.baseBalance.isNaN, wallet.quoteBalance >= 0, wallet.baseBalance >= 0 else {
             throw StoreError.invalidRecord
         }
 
@@ -100,7 +126,7 @@ final class SwiftDataTradingStore: TradingStore {
         switch (account.markPrice, account.markDate) {
         case let (price?, date?) where !price.isNaN && price > 0:
             mark = PortfolioMark(price: price, date: date)
-        case (nil, nil) where wallet.btc == 0:
+        case (nil, nil) where wallet.baseBalance == 0:
             mark = nil
         default:
             throw StoreError.invalidRecord
@@ -109,8 +135,11 @@ final class SwiftDataTradingStore: TradingStore {
     }
 
     func save(wallet: Wallet, mark: PortfolioMark, fill: Fill?) throws {
-        account.usd = wallet.usd
-        account.btc = wallet.btc
+        guard wallet.pair == pair, fill.map({ $0.pair == pair }) ?? true else { throw StoreError.invalidRecord }
+        account.baseAsset = pair.base
+        account.quoteAsset = pair.quote
+        account.usd = wallet.quoteBalance
+        account.btc = wallet.baseBalance
         account.markPrice = mark.price
         account.markDate = mark.date
         account.portfolioValue = wallet.value(at: mark.price)

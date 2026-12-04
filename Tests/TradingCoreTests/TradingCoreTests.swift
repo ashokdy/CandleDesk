@@ -207,3 +207,82 @@ private func quote(price: Int = 50_000, eventOffset: Int64 = 1,
     let lateAccepted = watchdog.accept(late, wallTime: late.feedDate)
     #expect(!lateAccepted)
 }
+
+@Test func genericEngineTradesEtherAndRejectsBitcoinQuotes() throws {
+    let pair = MarketPair(base: "ETH", quote: "USD")
+    let now = ContinuousClock.now
+    let wallet = Wallet(pair: pair, baseBalance: 0, quoteBalance: 10_000)
+    let bitcoin = try quote(price: 50_000, received: now)
+    #expect(throws: TradingError.marketMismatch) {
+        try TradingEngine.execute(.buy, quantity: 1, wallet: wallet, quote: bitcoin,
+                                  now: now, date: .now, id: UUID())
+    }
+    let candle = try Candle(id: candleID, open: 2_000, high: 2_000, low: 2_000, close: 2_000)
+    let ether = Quote(candle: candle, eventTime: candleID + 1, received: now, pair: pair)
+    let result = try TradingEngine.execute(.buy, quantity: 1, wallet: wallet, quote: ether,
+                                           now: now, date: .now, id: UUID())
+    #expect(result.wallet.balance(for: "ETH") == 1)
+    #expect(result.wallet.balance(for: "USD") == 8_000)
+    #expect(result.fill.pair == pair)
+    #expect(throws: TradingError.invalidQuantity) {
+        try TradingEngine.execute(.buy, quantity: Decimal(string: "0.001")!, wallet: wallet,
+                                  quote: ether, now: now, date: .now, id: UUID(),
+                                  rules: MarketRules(quantityScale: 2))
+    }
+}
+
+@Test func apiRequestDefaultsAndQueryEncodingAreReusable() throws {
+    struct Search: APIRequest {
+        typealias Response = [String]
+        let path = "/search"
+        var queryItems: [URLQueryItem] { [.init(name: "q", value: "a & b")] }
+    }
+    let request = try Search().urlRequest(baseURL: URL(string: "https://example.com/v1")!)
+    #expect(request.httpMethod == "GET")
+    #expect(request.timeoutInterval == 10)
+    #expect(request.url?.path == "/v1/search")
+    #expect(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "a & b")
+}
+
+@Test func configurableBinanceStreamUsesItsOwnSymbolAndPair() throws {
+    let pair = MarketPair(base: "ETH", quote: "USD")
+    let configuration = BinanceConfiguration(pair: pair, symbol: "ETHUSDT")
+    #expect(try configuration.streamRequest().url?.path == "/ws/ethusdt@kline_1m")
+    let event = Data("""
+    {"e":"kline","E":1680000001750,"s":"ETHUSDT",
+     "k":{"t":1680000000000,"i":"1m","o":"2000","h":"2001","l":"1999","c":"2000"}}
+    """.utf8)
+    let tick = try BinanceFeed.decodeQuote(event, received: .now, configuration: configuration)
+    #expect(tick.pair == pair)
+    #expect(throws: MarketError.invalidPayload) {
+        try BinanceFeed.decodeQuote(event, received: .now)
+    }
+}
+
+@Test func httpClientDecodesTypedResponseUsingInjectedTransport() async throws {
+    struct StatusRequest: APIRequest {
+        struct Response: Decodable, Sendable { let status: String }
+        let path = "/status"
+    }
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubHTTP.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let client = HTTPClient(baseURL: URL(string: "https://example.com")!, session: session)
+    let response = try await client.send(StatusRequest())
+    #expect(response.status == "ok")
+}
+
+private final class StubHTTP: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("{\"status\":\"ok\"}".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}

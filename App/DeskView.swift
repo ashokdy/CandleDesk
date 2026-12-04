@@ -9,8 +9,11 @@ enum DeskStyle {
 }
 
 extension Decimal {
-    var usdText: String { formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
-    var btcText: String { formatted(.number.precision(.fractionLength(0...BitcoinQuantity.scale))) }
+    func priceText(_ currency: String) -> String {
+        if currency == "USD" { return formatted(.currency(code: currency).locale(Locale(identifier: "en_US"))) }
+        return "\(formatted(.number.precision(.fractionLength(0...8)))) \(currency)"
+    }
+    func quantityText(scale: Int = 18) -> String { formatted(.number.precision(.fractionLength(0...scale))) }
 }
 
 struct DeskView: View {
@@ -84,7 +87,7 @@ struct DeskView: View {
         .alert("Paper order filled", isPresented: showingReceipt, presenting: receiptFill) { _ in
             Button("Done", role: .cancel) {}
         } message: { fill in
-            Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.btcText) BTC at \(fill.price.usdText) per BTC.")
+            Text("\(fill.side == .buy ? "Bought" : "Sold") \(fill.quantity.quantityText()) \(fill.pair.base) at \(fill.price.priceText(fill.pair.quote)) per \(fill.pair.base).")
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { desk.suspend() } }
         .task(id: MarketTask(phase: scenePhase, retryID: retryID)) {
@@ -114,7 +117,7 @@ struct DeskView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Portfolio value").font(.subheadline).foregroundStyle(.secondary)
-                Text(desk.equity.usdText)
+                Text(desk.equity.priceText(desk.wallet.pair.quote))
                     .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
                 if !desk.isLive, let mark = desk.mark {
@@ -140,9 +143,9 @@ struct DeskView: View {
         .background(DeskStyle.panel, in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var cashBalance: some View { balance("USD cash", desk.wallet.usd.usdText) }
+    private var cashBalance: some View { balance("\(desk.wallet.pair.quote) cash", desk.wallet.quoteBalance.priceText(desk.wallet.pair.quote)) }
     private var bitcoinBalance: some View {
-        balance("Bitcoin", "\(desk.wallet.btc.btcText) BTC")
+        balance(desk.wallet.pair.base == "BTC" ? "Bitcoin" : desk.wallet.pair.base, "\(desk.wallet.baseBalance.quantityText(scale: desk.rules.quantityScale)) \(desk.wallet.pair.base)")
             .accessibilityIdentifier("wallet.bitcoin")
     }
 
@@ -158,8 +161,8 @@ struct DeskView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("BTC / USD").font(.headline)
-                    Text((desk.mark?.price ?? desk.candles.last?.close)?.usdText ?? "—")
+                    Text("\(desk.wallet.pair.base) / \(desk.wallet.pair.quote)").font(.headline)
+                    Text((desk.mark?.price ?? desk.candles.last?.close)?.priceText(desk.wallet.pair.quote) ?? "—")
                         .font(.title2.monospaced().weight(.medium))
                 }
                 Spacer(minLength: 8)
@@ -188,7 +191,7 @@ struct DeskView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 190)
             } else {
-                CandleChart(candles: desk.candles)
+                CandleChart(candles: desk.candles, pair: desk.wallet.pair)
                     .frame(height: 190)
                 if desk.historyUnavailable {
                     Text(historyStatus)
@@ -271,7 +274,7 @@ struct DeskView: View {
                             desk.prepareOrder()
                             presentation = .order(side)
                         } label: {
-                            Text(side == .buy ? "Buy BTC" : "Sell BTC")
+                            Text("\(side == .buy ? "Buy" : "Sell") \(desk.wallet.pair.base)")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
@@ -301,9 +304,9 @@ private struct FillRow: View {
                       systemImage: fill.side == .buy ? "arrow.down.left" : "arrow.up.right")
                     .foregroundStyle(fill.side == .buy ? DeskStyle.mint : DeskStyle.coral)
                 Spacer()
-                Text("\(fill.quantity.btcText) BTC").monospacedDigit()
+                Text("\(fill.quantity.quantityText()) \(fill.pair.base)").monospacedDigit()
             }
-            Text("\(fill.total.usdText) · \(fill.price.usdText) / BTC")
+            Text("\(fill.total.priceText(fill.pair.quote)) · \(fill.price.priceText(fill.pair.quote)) / \(fill.pair.base)")
                 .font(.caption.monospaced())
             Text(fill.date.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption).foregroundStyle(.secondary)

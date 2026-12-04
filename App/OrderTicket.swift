@@ -9,14 +9,14 @@ struct OrderTicket: View {
     let desk: TradingDesk
     @State private var input = ""
 
-    private var quantity: Decimal? { BitcoinQuantity.parse(input, locale: locale) }
+    private var quantity: Decimal? { desk.rules.parse(input, locale: locale) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Amount") {
                     HStack {
-                        TextField("BTC amount", text: $input, prompt: Text("0.00000000"))
+                        TextField("\(desk.wallet.pair.base) amount", text: $input, prompt: Text("0.00000000"))
                             .accessibilityIdentifier("order.quantity")
                             .keyboardType(.decimalPad)
                             .focused($editing)
@@ -24,16 +24,16 @@ struct OrderTicket: View {
                         Button("Max", action: setMaximum).buttonStyle(.borderless)
                     }
                     Text(side == .buy
-                         ? "Available: \(desk.wallet.usd.usdText)"
-                         : "Available: \(desk.wallet.btc.btcText) BTC")
+                         ? "Available: \(desk.wallet.quoteBalance.priceText(desk.wallet.pair.quote))"
+                         : "Available: \(desk.wallet.baseBalance.quantityText(scale: desk.rules.quantityScale)) \(desk.wallet.pair.base)")
                         .foregroundStyle(.secondary)
                 }
                 Section {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         let quote = desk.liveQuote
-                        LabeledContent("Live price", value: quote?.price.usdText ?? "Unavailable")
+                        LabeledContent("Live price", value: quote?.price.priceText(desk.wallet.pair.quote) ?? "Unavailable")
                         LabeledContent("Estimated total", value: quote.flatMap { tick in
-                            quantity.map { ($0 * tick.price).usdText }
+                            quantity.map { ($0 * tick.price).priceText(desk.wallet.pair.quote) }
                         } ?? "—")
                         if quote == nil {
                             Text("A fresh live price is required.")
@@ -55,7 +55,7 @@ struct OrderTicket: View {
                     Text("Fills use the latest streamed price when you place the order.")
                 }
             }
-            .navigationTitle(side == .buy ? "Buy Bitcoin" : "Sell Bitcoin")
+            .navigationTitle("\(side == .buy ? "Buy" : "Sell") \(desk.wallet.pair.base == "BTC" ? "Bitcoin" : desk.wallet.pair.base)")
             .navigationBarTitleDisplayMode(.inline)
             .tint(DeskStyle.mint)
             .toolbar {
@@ -72,10 +72,10 @@ struct OrderTicket: View {
     }
 
     private func setMaximum() {
-        guard let maximum = BitcoinQuantity.maximum(for: side, wallet: desk.wallet, quote: desk.liveQuote) else {
+        guard let maximum = desk.rules.maximum(for: side, wallet: desk.wallet, quote: desk.liveQuote) else {
             return
         }
         input = maximum.formatted(.number.grouping(.never)
-            .precision(.fractionLength(0...BitcoinQuantity.scale)).locale(locale))
+            .precision(.fractionLength(0...desk.rules.quantityScale)).locale(locale))
     }
 }

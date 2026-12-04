@@ -2,6 +2,16 @@
 {
  archiveVersion = 1; classes = {}; objectVersion = 60;
  objects = {
+  000000000000000000000108 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceConfiguration.swift; sourceTree = "<group>";};
+  000000000000000000000109 = {isa = PBXBuildFile; fileRef = 000000000000000000000108;};
+  000000000000000000000106 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlineStream.swift; sourceTree = "<group>";};
+  000000000000000000000107 = {isa = PBXBuildFile; fileRef = 000000000000000000000106;};
+  000000000000000000000104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/BinanceKlinesRequest.swift; sourceTree = "<group>";};
+  000000000000000000000105 = {isa = PBXBuildFile; fileRef = 000000000000000000000104;};
+  000000000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/WebSocketClient.swift; sourceTree = "<group>";};
+  000000000000000000000103 = {isa = PBXBuildFile; fileRef = 000000000000000000000102;};
+  000000000000000000000100 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking/HTTPClient.swift; sourceTree = "<group>";};
+  000000000000000000000101 = {isa = PBXBuildFile; fileRef = 000000000000000000000100;};
   000000000000000000000061 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradingFlowTests.swift; sourceTree = "<group>";};
   000000000000000000000062 = {isa = PBXBuildFile; fileRef = 000000000000000000000061;};
   000000000000000000000063 = {isa = PBXGroup; children = (000000000000000000000061, ); path = UITests; sourceTree = "<group>";};
@@ -19,15 +29,15 @@
   000000000000000000000047 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; GENERATE_INFOPLIST_FILE = YES; MACH_O_TYPE = staticlib; PRODUCT_BUNDLE_IDENTIFIER = com.byvyomi.CandleDesk.TradingCore; PRODUCT_NAME = TradingCore; SKIP_INSTALL = YES; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";}; name = Debug;};
   000000000000000000000046 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000047, 000000000000000000000048, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
   000000000000000000000044 = {isa = PBXBuildFile; fileRef = 000000000000000000000042;};
-  000000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Binance.swift; sourceTree = "<group>";};
+  000000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketData/Binance/Binance.swift; sourceTree = "<group>";};
   000000000000000000000043 = {isa = PBXBuildFile; fileRef = 000000000000000000000041;};
   000000000000000000000041 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trading.swift; sourceTree = "<group>";};
-  000000000000000000000040 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000043, 000000000000000000000044, ); runOnlyForDeploymentPostprocessing = 0;};
+  000000000000000000000040 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000109, 000000000000000000000107, 000000000000000000000105, 000000000000000000000103, 000000000000000000000101, 000000000000000000000043, 000000000000000000000044, ); runOnlyForDeploymentPostprocessing = 0;};
   00000000000000000000003F = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000046; buildPhases = (000000000000000000000040, ); buildRules = (); dependencies = (); name = TradingCore; productName = TradingCore; productReference = 00000000000000000000003D; productType = "com.apple.product-type.framework";};
   000000000000000000000049 = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 00000000000000000000003F; remoteInfo = TradingCore;};
   00000000000000000000003E = {isa = PBXTargetDependency; target = 00000000000000000000003F; targetProxy = 000000000000000000000049;};
   00000000000000000000003D = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TradingCore.framework; sourceTree = BUILT_PRODUCTS_DIR;};
-  00000000000000000000003C = {isa = PBXGroup; children = (000000000000000000000041, 000000000000000000000042, ); name = TradingCore; path = Sources/TradingCore; sourceTree = "<group>";};
+  00000000000000000000003C = {isa = PBXGroup; children = (000000000000000000000108, 000000000000000000000106, 000000000000000000000104, 000000000000000000000102, 000000000000000000000100, 000000000000000000000041, 000000000000000000000042, ); name = TradingCore; path = Sources/TradingCore; sourceTree = "<group>";};
   000000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleChart.swift; sourceTree = "<group>";};
   000000000000000000000014 = {isa = PBXBuildFile; fileRef = 000000000000000000000013;};
   000000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleDeskApp.swift; sourceTree = "<group>";};

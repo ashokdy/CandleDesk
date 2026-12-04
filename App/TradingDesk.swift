@@ -56,6 +56,8 @@ final class TradingDesk {
     private let store: any TradingStore
     private let feed: any MarketFeed
     private let timing: Timing
+    private let retryPolicy: RetryPolicy
+    let rules: MarketRules
     private var candleBook = CandleBook()
     private var persistedMarkDate: Date?
     private var lastCheckpoint: ContinuousClock.Instant?
@@ -72,13 +74,16 @@ final class TradingDesk {
 
     var providerName: String { feed.displayName }
     var isLive: Bool { liveQuote != nil }
-    var equity: Decimal { mark.map { wallet.value(at: $0.price) } ?? wallet.usd }
+    var equity: Decimal { mark.map { wallet.value(at: $0.price) } ?? wallet.quoteBalance }
 
-    init(store: any TradingStore, feed: any MarketFeed, timing: Timing = Timing()) throws {
+    init(store: any TradingStore, feed: any MarketFeed, timing: Timing = Timing(), rules: MarketRules = .standard, retryPolicy: RetryPolicy = RetryPolicy()) throws {
         self.store = store
         self.feed = feed
         self.timing = timing
+        self.rules = rules
+        self.retryPolicy = retryPolicy
         (wallet, mark, fills) = try store.load()
+        guard wallet.pair == feed.pair else { throw TradingError.marketMismatch }
         persistedMarkDate = mark?.date
     }
 
@@ -115,12 +120,12 @@ final class TradingDesk {
             Self.logger.notice("Market stream interrupted: \(issue.title, privacy: .public); \(String(describing: error), privacy: .private)")
             if issue == .accessDenied { return }
 
-            failures = receivedQuote ? 0 : min(failures + 1, 5)
+            failures = receivedQuote ? 0 : retryPolicy.nextFailure(after: failures)
             if case MarketError.rateLimited(let delay) = error {
                 streamRetryAt = timing.instant().advanced(by: delay)
                 continue
             }
-            do { try await timing.sleep(.seconds(Double(1 << failures) + timing.jitter())) }
+            do { try await timing.sleep(retryPolicy.delay(failures: failures, jitter: timing.jitter())) }
             catch { return }
         }
     }
@@ -188,7 +193,7 @@ final class TradingDesk {
         do {
             let result = try TradingEngine.execute(
                 side, quantity: quantity ?? 0, wallet: wallet, quote: liveQuote,
-                now: timing.instant(), date: timing.now(), id: UUID()
+                now: timing.instant(), date: timing.now(), id: UUID(), rules: rules
             )
             guard let mark else { throw TradingError.staleQuote }
             do {
@@ -204,6 +209,8 @@ final class TradingDesk {
             latestFill = result.fill
             orderError = nil
             recordSavedMark(mark)
+        } catch TradingError.invalidQuantity {
+            orderError = "Enter a positive \(wallet.pair.base) amount with up to \(rules.quantityScale) decimal places."
         } catch {
             orderError = error.localizedDescription
         }
@@ -243,19 +250,19 @@ final class TradingDesk {
                 historyIssue = issue
                 Self.logger.notice("Market history unavailable: \(issue.title, privacy: .public); \(String(describing: error), privacy: .private)")
                 if issue == .accessDenied { return }
-                failures = min(failures + 1, 5)
+                failures = retryPolicy.nextFailure(after: failures)
                 if case MarketError.rateLimited(let delay) = error {
                     historyRetryAt = timing.instant().advanced(by: delay)
                     continue
                 }
-                do { try await timing.sleep(.seconds(Double(1 << failures) + timing.jitter())) }
+                do { try await timing.sleep(retryPolicy.delay(failures: failures, jitter: timing.jitter())) }
                 catch { return }
             }
         }
     }
 
     private func receive(_ tick: Quote, session: Int, attempt: Int) {
-        guard isCurrent(session), attempt == streamAttempt,
+        guard isCurrent(session), attempt == streamAttempt, tick.pair == wallet.pair,
               tick.isFresh(at: timing.instant()), tick.hasRecentExchangeTime(at: timing.now()),
               mark.map({ tick.feedDate > $0.date }) ?? true else { return }
         quote = tick

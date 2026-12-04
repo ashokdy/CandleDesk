@@ -205,3 +205,30 @@ private actor RecordedDelays {
     private(set) var values: [Duration] = []
     func record(_ duration: Duration) { values.append(duration) }
 }
+
+@MainActor
+@Test func alternateMarketStorePreservesIdentityAndRejectsOtherMarkets() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("eth.store")
+    let pair = MarketPair(base: "ETH", quote: "USD")
+    let initial = Wallet(pair: pair, baseBalance: 0, quoteBalance: 10_000)
+    let marketWallet = Wallet(pair: pair, baseBalance: 1, quoteBalance: 8_000)
+    let mark = PortfolioMark(price: 2_000, date: .now)
+    let fill = Fill(id: UUID(), side: .buy, quantity: 1, price: 2_000, total: 2_000,
+                    date: .now, quoteDate: mark.date, pair: pair)
+    do {
+        let store = try SwiftDataTradingStore(url: url, initialWallet: initial)
+        try store.save(wallet: marketWallet, mark: mark, fill: fill)
+        #expect(throws: StoreError.invalidRecord) {
+            try store.save(wallet: Wallet(), mark: mark, fill: nil)
+        }
+    }
+    let restored = try SwiftDataTradingStore(url: url, initialWallet: initial).load()
+    #expect(restored.wallet == marketWallet)
+    #expect(restored.fills == [fill])
+    #expect(throws: StoreError.invalidRecord) {
+        try SwiftDataTradingStore(url: url)
+    }
+}

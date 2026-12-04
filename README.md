@@ -20,26 +20,33 @@ CandleDesk is a native iOS paper-trading simulator for Bitcoin. It combines an i
 
 | Component | Responsibility |
 | --- | --- |
-| `TradingEngine` | Pure order execution. Validates the quote and size, computes both wallet changes with `Decimal`, and returns a fill without I/O. |
-| `BinanceFeed` | Read-only REST and WebSocket transport. Decodes wire payloads into candles and quotes behind the `MarketFeed` interface. |
+| `TradingEngine` | Pure order execution. Validates the market, quote and size, computes both wallet changes with `Decimal`, and returns a fill without I/O. |
+| `BinanceFeed` | Provider adapter using shared typed HTTP and WebSocket clients. Decodes wire payloads into candles and quotes behind the `MarketFeed` interface. |
 | `CandleBook` | Merges 60 minutes of history with stream events by candle open time. REST backfill repairs closed candles. A streamed update for the open candle takes precedence over overlapping REST history. |
 | `TradingDesk` | Main-actor state and orchestration. Owns quote freshness, order submission, scene lifecycle, and observable state for SwiftUI. |
 | `SwiftDataTradingStore` | Local account and append-only ledger records. Commits the balances, mark, portfolio value, and fill in a single save. |
 | SwiftUI and Swift Charts | Dashboard, candle inspection, order ticket, receipt, and ledger. |
 
-### Adding a market data provider
+### Extending the application
 
-Implement [`MarketFeed`](Sources/TradingCore/Trading.swift) in a new adapter for the same BTC/USD practice market.
-
-- `history()` converts REST data into one-minute `Candle` values. Use each candle’s opening Unix timestamp in milliseconds as its ID and preserve OHLC prices as `Decimal`.
-- `stream(onQuote:)` delivers each live candle as a `Quote` with the exchange event timestamp and local monotonic receipt time. Close the connection on cancellation and map rate limits and access denials to `MarketError`.
-- Inject the adapter in [`CandleDeskApp.makeDesk()`](App/CandleDeskApp.swift). The existing debug `UITestMarketFeed` in that file shows the same injection point with an isolated wallet.
+**REST endpoints.** Add a request conforming to [`APIRequest`](Sources/TradingCore/Networking/HTTPClient.swift), declare its response type, path, and endpoint-specific parameters. GET, empty headers and query items, and a ten-second timeout are defaults. The shared client builds the request, validates the response and decodes it.
 
 ```swift
-return try TradingDesk(store: SwiftDataTradingStore(), feed: OtherBTCFeed())
+struct StatusRequest: APIRequest {
+    struct Response: Decodable, Sendable { let status: String }
+    let path = "/status"
+}
+
+let status = try await client.send(StatusRequest())
 ```
 
-`OtherBTCFeed` is the new adapter. Adding another tradable pair also requires explicit asset identities in quotes, wallet balances, and fills.
+**WebSocket streams.** Implement [`WebSocketRequest`](Sources/TradingCore/Networking/WebSocketClient.swift) with the URL and event decoder. Override the optional subscription message, timeout or handshake validator if required. The common client owns the connection, frame reception and cancellation. The provider decides whether a message is useful enough to keep the connection alive.
+
+**Market data providers.** Implement `MarketFeed` using these transports, adapt responses into the domain's one-minute candles and timestamped quotes, and report the market pair. Inject the adapter in [`CandleDeskApp.makeDesk()`](App/CandleDeskApp.swift). Binance's configuration, REST endpoint and stream definitions are under [MarketData/Binance](Sources/TradingCore/MarketData/Binance).
+
+**Trading markets.** The engine operates on a pair-scoped wallet with base and quote balances, uses configurable quantity precision, and rejects a quote for another pair. Each fill records its pair. For example, an ETH/USD practice market can use `BinanceConfiguration(pair: MarketPair(base: "ETH", quote: "USD"), symbol: "ETHUSDT")`, an ETH/USD initial wallet and a separate database URL. The default app still opens BTC/USD with $10,000 and 0 BTC. Shared multi-asset wallets, market switching, and FX conversion are future product features.
+
+**Persistence compatibility.** The database retains the original balance columns for compatibility and adds optional asset identifiers to the account and fills. Legacy records map to BTC/USD. An existing database cannot be opened as another market. The upgrade was exercised against a database produced by the preceding app schema, with a saved BTC buy and its balances intact.
 
 ### What happens when a user places an order
 
@@ -51,7 +58,7 @@ The desk reads one WebSocket quote inside the tap handler. Quote validation, cal
 
 - **Market data.** REST requests historical BTCUSDT candles. The WebSocket supplies both live candle changes and the last traded price reported in the current candle. The interface displays USD as requested in the brief. Portfolio equity is `USD cash + BTC × mark`.
 - **Freshness.** Orders require a WebSocket quote received within the last 10 seconds, measured with a monotonic clock. REST candles and saved valuation marks can inform the display. Order eligibility ends when the socket disconnects, the quote expires, or the scene becomes inactive.
-- **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate or invalid frames keep arriving. The desk reconnects with capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
+- **Recovery.** The receive watchdog closes a socket that stops producing new quotes, even if duplicate or invalid frames keep arriving. The desk reconnects with shared capped exponential backoff and jitter and refreshes historical candles in parallel. History retries independently while a working socket continues to deliver quotes.
 - **Storage.** Each fill persists its exact quantity, price, total, time, and exchange event time. The ledger uses an insertion sequence so ordering is stable even when fill timestamps match. The last valuation is checkpointed every 10 seconds during live updates, on suspension, and on every successful fill. A force quit can leave the cached valuation one checkpoint behind. Fills and wallet changes are saved immediately.
 - **Simulation.** Orders accept up to eight BTC decimal places. USD calculations retain decimal precision internally and display two decimal places. Fills use the latest streamed price as a single-price, zero-fee model. Spread, slippage, partial fills, and an order book are outside the assessment scope.
 
